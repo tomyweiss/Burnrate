@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.60.21
+
+- Cursor agent chats show their title and the prompts you typed again. Cursor moved those chats out of the IDE database, so they were coming through untitled and without prompts.
+
 ## 0.60.20
 
 - Check for Updates always asks for the latest version. Before, a check within 5 minutes of the previous one could reuse a saved answer and say you were up to date right after a release went out.

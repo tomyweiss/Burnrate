@@ -67,7 +67,9 @@ import Testing
     let found = SessionCatalog.composersUpdated(
         fromMs: 1_000,
         toMs: 3_000,
-        databasePath: database
+        databasePath: database,
+        agentHostDirectory: FileManager.default.temporaryDirectory
+            .appendingPathComponent("burnrate-no-agent-host-\(UUID().uuidString)")
     )
 
     #expect(found.map(\.meta.conversationId) == ["today-session"])
