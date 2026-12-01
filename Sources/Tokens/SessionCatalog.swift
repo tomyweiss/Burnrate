@@ -99,7 +99,23 @@ enum SessionCatalog {
     static func composersUpdated(
         fromMs: Double,
         toMs: Double,
-        databasePath: URL = ideDatabasePath
+        databasePath: URL = ideDatabasePath,
+        agentHostDirectory: URL = AgentHostStore.sessionsDirectory
+    ) -> [LocalComposer] {
+        let headers = composerHeadersUpdated(fromMs: fromMs, toMs: toMs, databasePath: databasePath)
+        let seen = Set(headers.map(\.meta.conversationId))
+        let hosted = AgentHostStore.composersUpdated(
+            fromMs: fromMs,
+            toMs: toMs,
+            directory: agentHostDirectory
+        ).filter { !seen.contains($0.meta.conversationId) }
+        return (headers + hosted).sorted { $0.updatedAtMs > $1.updatedAtMs }
+    }
+
+    private static func composerHeadersUpdated(
+        fromMs: Double,
+        toMs: Double,
+        databasePath: URL
     ) -> [LocalComposer] {
         guard FileManager.default.fileExists(atPath: databasePath.path) else { return [] }
 
@@ -157,10 +173,11 @@ enum SessionCatalog {
     }
 
     /// Resolve titles/workspaces for the given conversation IDs from local Cursor state.
-    /// Checks the desktop IDE database, CLI store.db files, then cloud agent repository cache.
+    /// Checks the desktop IDE database, the agent host, CLI store.db files, then the cloud agent cache.
     static func lookup(
         conversationIds: Set<String>,
-        grokNames: [String: String] = [:]
+        grokNames: [String: String] = [:],
+        agentHostDirectory: URL = AgentHostStore.sessionsDirectory
     ) -> [String: SessionMeta] {
         guard !conversationIds.isEmpty else { return [:] }
 
@@ -174,6 +191,23 @@ enum SessionCatalog {
                     result[id] = meta
                 }
             }
+        }
+
+        for id in conversationIds {
+            guard let host = AgentHostStore.meta(sessionId: id, directory: agentHostDirectory),
+                  let title = host.title
+            else { continue }
+            let existing = result[id] ?? SessionMeta(conversationId: id)
+            result[id] = SessionMeta(
+                conversationId: id,
+                name: title,
+                workspaceName: host.workspaceName ?? existing.workspaceName,
+                workspaceFSPath: host.workspacePath ?? existing.workspaceFSPath,
+                isCloud: existing.isCloud,
+                isArchived: host.isArchived || existing.isArchived,
+                repoName: existing.repoName,
+                branchName: existing.branchName
+            )
         }
 
         let cloud = lookupCloudAgents(conversationIds: conversationIds)

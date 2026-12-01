@@ -29,12 +29,25 @@ enum PromptCatalog {
     static func lookup(
         conversationIds: Set<String>,
         databasePath: URL = ideDatabasePath,
-        extraPrompts: [String: [PromptRecord]] = [:]
+        extraPrompts: [String: [PromptRecord]] = [:],
+        agentHostDirectory: URL = AgentHostStore.sessionsDirectory
     ) -> [String: [PromptRecord]] {
         guard !conversationIds.isEmpty else { return [:] }
 
         var result: [String: [PromptRecord]] = [:]
-        if FileManager.default.fileExists(atPath: databasePath.path) {
+        var remaining = conversationIds
+        for conversationId in conversationIds {
+            let hosted = AgentHostStore.prompts(
+                sessionId: conversationId,
+                directory: agentHostDirectory
+            )
+            if !hosted.isEmpty {
+                result[conversationId] = hosted
+                remaining.remove(conversationId)
+            }
+        }
+
+        if !remaining.isEmpty, FileManager.default.fileExists(atPath: databasePath.path) {
             var database: OpaquePointer?
             if sqlite3_open_v2(
                 databasePath.path,
@@ -43,7 +56,7 @@ enum PromptCatalog {
                 nil
             ) == SQLITE_OK {
                 defer { sqlite3_close(database) }
-                for conversationId in conversationIds {
+                for conversationId in remaining {
                     let prompts = readPrompts(database: database, conversationId: conversationId)
                     if !prompts.isEmpty {
                         result[conversationId] = prompts
