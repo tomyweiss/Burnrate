@@ -40,6 +40,7 @@ final class SettingsStore {
         static let communitySupersededParticipantId = "communitySupersededParticipantId"
         static let communityFallbackNickname = "communityFallbackNickname"
         static let communityCursorNicknameApplied = "communityCursorNicknameApplied"
+        static let communitySettledNickname = "communitySettledNickname"
         /// Legacy keys cleared on load (random/anonymous nicknames removed).
         static let communityNickname = "communityNickname"
         static let communityNicknameSource = "communityNicknameSource"
@@ -413,6 +414,17 @@ final class SettingsStore {
         }
     }
 
+    /// Last real leaderboard name uploaded (Cursor or Claude). A different name is sent once as a rename.
+    var communitySettledNickname: String? {
+        didSet {
+            if let communitySettledNickname {
+                defaults.set(communitySettledNickname, forKey: Keys.communitySettledNickname)
+            } else {
+                defaults.removeObject(forKey: Keys.communitySettledNickname)
+            }
+        }
+    }
+
     /// Participant id replaced during credential recovery; sent once so the server can retire the old row.
     var communitySupersededParticipantId: String? {
         didSet {
@@ -666,6 +678,7 @@ final class SettingsStore {
         )
         communityFallbackNickname = defaults.string(forKey: Keys.communityFallbackNickname)
         communityCursorNicknameApplied = defaults.bool(forKey: Keys.communityCursorNicknameApplied)
+        communitySettledNickname = defaults.string(forKey: Keys.communitySettledNickname)
         communitySupersededParticipantId = defaults.string(
             forKey: Keys.communitySupersededParticipantId
         )

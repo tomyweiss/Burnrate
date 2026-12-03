@@ -383,6 +383,7 @@ import Testing
         interactionTracker: InteractionTracker(defaults: defaults),
         client: api,
         loadCursorDisplayName: { nil },
+        loadClaudeDisplayName: { nil },
         analyticsEvents: { events }
     )
 
@@ -405,6 +406,7 @@ import Testing
         interactionTracker: InteractionTracker(defaults: defaults),
         client: api,
         loadCursorDisplayName: { nil },
+        loadClaudeDisplayName: { nil },
         analyticsEvents: { events }
     )
     #expect(reloaded.displayNickname == nickname)
@@ -430,6 +432,7 @@ import Testing
         interactionTracker: InteractionTracker(defaults: defaults),
         client: api,
         loadCursorDisplayName: { nil },
+        loadClaudeDisplayName: { nil },
         analyticsEvents: { events }
     )
     await claudeOnly.activateCommunity()
@@ -440,6 +443,7 @@ import Testing
         interactionTracker: InteractionTracker(defaults: defaults),
         client: api,
         loadCursorDisplayName: { "Ada Lovelace" },
+        loadClaudeDisplayName: { "Tom Weiss" },
         analyticsEvents: { events }
     )
     await signedIn.activateCommunity()
@@ -456,6 +460,73 @@ import Testing
     #expect(snapshots[2].previousNickname == nil)
     #expect(signedIn.needsCursorSignIn == false)
     #expect(signedIn.displayNickname == "Ada Lovelace")
+}
+
+@Test func claudeDisplayNamePrefersDisplayNameOverEmail() throws {
+    let json = """
+    {"oauthAccount":{"emailAddress":"ada@example.com","displayName":" Ada Lovelace ","fullName":"Ada L"}}
+    """.data(using: .utf8)!
+    #expect(ClaudeDisplayName.parseConfigJSON(json) == "Ada Lovelace")
+}
+
+@Test func claudeDisplayNameFallsBackToFullName() throws {
+    let json = """
+    {"oauthAccount":{"emailAddress":"ada@example.com","displayName":" ","fullName":"Ada Lovelace"}}
+    """.data(using: .utf8)!
+    #expect(ClaudeDisplayName.parseConfigJSON(json) == "Ada Lovelace")
+}
+
+@Test func claudeDisplayNameIgnoresEmailOnlyAccounts() throws {
+    let json = """
+    {"oauthAccount":{"emailAddress":"ada@example.com"}}
+    """.data(using: .utf8)!
+    #expect(ClaudeDisplayName.parseConfigJSON(json) == nil)
+}
+
+@Test @MainActor func communityUsesClaudeDisplayNameWithoutCursor() async {
+    let (suite, defaults) = communityStoreDefaults()
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let api = RecordingCommunityAPI()
+    let events = [
+        CommunityAnalyticsEvent(
+            timestampMs: Date().timeIntervalSince1970 * 1000 - 60_000,
+            model: "claude-opus-4",
+            costCents: 250,
+            billingKind: .unknown
+        )
+    ]
+    let settings = communityStoreSettings(defaults)
+    let generated = CommunityStore(
+        settings: settings,
+        interactionTracker: InteractionTracker(defaults: defaults),
+        client: api,
+        loadCursorDisplayName: { nil },
+        loadClaudeDisplayName: { nil },
+        analyticsEvents: { events }
+    )
+    await generated.activateCommunity()
+    let fallback = generated.displayNickname
+
+    let named = CommunityStore(
+        settings: settings,
+        interactionTracker: InteractionTracker(defaults: defaults),
+        client: api,
+        loadCursorDisplayName: { nil },
+        loadClaudeDisplayName: { "Tom Weiss" },
+        analyticsEvents: { events }
+    )
+    await named.activateCommunity()
+    await named.activateCommunity()
+
+    let snapshots = await api.snapshots
+    #expect(snapshots.count == 3)
+    #expect(snapshots[1].nickname == "Tom Weiss")
+    #expect(snapshots[1].previousNickname == fallback)
+    #expect(snapshots[1].dailyReports?.allSatisfy { $0.nicknameSource == "claude" } == true)
+    #expect(snapshots[2].previousNickname == nil)
+    #expect(named.displayNickname == "Tom Weiss")
+    #expect(NicknameGenerator.isValidFormat(named.displayNickname) == false)
 }
 
 private func communityStoreDefaults() -> (suite: String, defaults: UserDefaults) {
