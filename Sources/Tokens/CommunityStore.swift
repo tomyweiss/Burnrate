@@ -12,8 +12,10 @@ final class CommunityStore {
     var selectedWindow: CommunityRankWindow = .rolling24h
 
     private let settings: SettingsStore
-    private let client: CommunityClient
+    private let client: any CommunityAPI
     private let interactionTracker: InteractionTracker
+    private let loadCursorDisplayNameFn: @Sendable () -> String?
+    private let analyticsEventsOverride: (@MainActor () -> [CommunityAnalyticsEvent])?
     private weak var usageStore: UsageStore?
     private weak var claudeCodeStore: ClaudeCodeStore?
     private var lastUploadAt: Date?
@@ -27,11 +29,15 @@ final class CommunityStore {
     init(
         settings: SettingsStore,
         interactionTracker: InteractionTracker,
-        client: CommunityClient = CommunityClient()
+        client: any CommunityAPI = CommunityClient(),
+        loadCursorDisplayName: @escaping @Sendable () -> String? = { TokenProvider.loadCursorDisplayName() },
+        analyticsEvents: (@MainActor () -> [CommunityAnalyticsEvent])? = nil
     ) {
         self.settings = settings
         self.interactionTracker = interactionTracker
         self.client = client
+        self.loadCursorDisplayNameFn = loadCursorDisplayName
+        self.analyticsEventsOverride = analyticsEvents
         settings.shareCommunityUsage = true
         _ = settings.ensureCommunityParticipantId()
         refreshCursorDisplayName()
@@ -47,15 +53,50 @@ final class CommunityStore {
     }
 
     var displayNickname: String {
-        cursorDisplayName ?? "Unknown"
+        sharingNickname() ?? "Unknown"
     }
 
     var needsCursorSignIn: Bool {
-        cursorDisplayName == nil
+        sharingNickname() == nil
     }
 
     func refreshCursorDisplayName() {
-        cursorDisplayName = TokenProvider.loadCursorDisplayName()
+        let trimmed = loadCursorDisplayNameFn()?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        cursorDisplayName = trimmed.isEmpty ? nil : trimmed
+        if cursorDisplayName == nil {
+            _ = settings.ensureCommunityFallbackNickname()
+        }
+    }
+
+    /// Cursor profile name when signed in, otherwise a stable generated name.
+    private func sharingNickname() -> String? {
+        if let cursorDisplayName {
+            let trimmed = cursorDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return trimmed }
+        }
+        let fallback = settings.ensureCommunityFallbackNickname()
+        return fallback.isEmpty ? nil : fallback
+    }
+
+    private func sharingNicknameSource() -> String {
+        if let cursorDisplayName,
+           !cursorDisplayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "cursor"
+        }
+        return "random"
+    }
+
+    /// The first upload after a Cursor sign-in renames the Claude Code fallback once.
+    private func queueCursorNicknameMigrationIfNeeded() {
+        guard let cursorDisplayName,
+              !cursorDisplayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        guard !settings.communityCursorNicknameApplied else { return }
+        guard settings.communityPendingPreviousNickname == nil else { return }
+        guard let fallback = settings.communityFallbackNickname?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+              !fallback.isEmpty,
+              fallback != cursorDisplayName else { return }
+        settings.communityPendingPreviousNickname = fallback
     }
 
     /// One-time upgrade: reconcile old random nicknames to the Cursor display name on the server.
@@ -69,14 +110,14 @@ final class CommunityStore {
         settings.shareCommunityUsage = true
         let participantId = settings.ensureCommunityParticipantId()
         refreshCursorDisplayName()
-        guard let cursorDisplayName else {
+        guard let nickname = sharingNickname() else {
             lastError = "Cursor display name not found. Sign in to Cursor to appear on the leaderboard."
             return
         }
 
         lastUploadAt = nil
         lastError = nil
-        await uploadSnapshot(participantId: participantId, nickname: cursorDisplayName, force: true)
+        await uploadSnapshot(participantId: participantId, nickname: nickname, force: true)
         await refreshRank()
     }
 
@@ -193,7 +234,7 @@ final class CommunityStore {
     @discardableResult
     private func uploadSnapshotIfNeeded(force: Bool) async -> Bool {
         guard let participantId = settings.communityParticipantId,
-              let nickname = cursorDisplayName else { return false }
+              let nickname = sharingNickname() else { return false }
         let claudeFingerprint = Self.uploadFingerprint(claudeCodeStore?.communityAnalyticsEvents ?? [])
         let claudeChanged = claudeFingerprint != lastUploadedClaudeFingerprint
         if !force, !claudeChanged, let lastUploadAt, Date().timeIntervalSince(lastUploadAt) < uploadThrottle {
@@ -212,13 +253,20 @@ final class CommunityStore {
             return false
         }
 
+        queueCursorNicknameMigrationIfNeeded()
+
         do {
             let payload = try buildSnapshotPayload(participantId: participantId, nickname: nickname)
             try await client.postSnapshot(payload)
             lastUploadAt = Date()
             lastUploadedClaudeFingerprint = Self.uploadFingerprint(claudeCodeStore?.communityAnalyticsEvents ?? [])
             lastError = nil
-            clearPendingNicknameReconciliation()
+            if sharingNicknameSource() == "cursor" {
+                clearPendingNicknameReconciliation()
+                settings.communityCursorNicknameApplied = true
+            } else {
+                settings.communityCursorNicknameApplied = false
+            }
             settings.communitySupersededParticipantId = nil
             return true
         } catch {
@@ -302,7 +350,10 @@ final class CommunityStore {
     }
 
     private func combinedCommunityEvents() -> [CommunityAnalyticsEvent] {
-        (usageStore?.communityAnalyticsEvents ?? []) + (claudeCodeStore?.communityAnalyticsEvents ?? [])
+        if let analyticsEventsOverride {
+            return analyticsEventsOverride()
+        }
+        return (usageStore?.communityAnalyticsEvents ?? []) + (claudeCodeStore?.communityAnalyticsEvents ?? [])
     }
 
     private static func uploadFingerprint(_ events: [CommunityAnalyticsEvent]) -> Int {
@@ -327,11 +378,15 @@ final class CommunityStore {
 
         let membershipSecret = settings.ensureCommunityMembershipSecret()
         let now = Date()
+        let pendingNickname = settings.communityPendingPreviousNickname
+        let previousNickname = (pendingNickname?.isEmpty == false && pendingNickname != nickname)
+            ? pendingNickname
+            : nil
         return CommunityPayloadBuilder.build(
             participantId: participantId,
             membershipSecret: membershipSecret,
             nickname: nickname,
-            previousNickname: settings.communityPendingPreviousNickname,
+            previousNickname: previousNickname,
             previousParticipantId: settings.communitySupersededParticipantId,
             events: events,
             now: now,
@@ -354,7 +409,7 @@ final class CommunityStore {
                     claudeCodeStore?.communityDailySkills[day] ?? [],
                 ])
             },
-            nicknameSource: "cursor",
+            nicknameSource: sharingNicknameSource(),
             clientConfig: settings.communityClientConfig(
                 cursorAvailable: usageStore?.isCursorAvailable ?? true,
                 claudeInstalled: usageStore?.claudeCodeInstalled ?? false
