@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+@testable import Tokens
 @testable import TokensCore
 
 @Test func displayTextStripsNerdFontGlyphs() {
@@ -361,4 +362,140 @@ import Testing
     #expect(todayReport?.skills == [
         CommunitySkillSpend(name: "cmd-fast-pr", invocationCount: 4, spendCents: 900),
     ])
+}
+
+@Test @MainActor func claudeOnlyCommunitySharesWithoutCursorSignIn() async {
+    let (suite, defaults) = communityStoreDefaults()
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let api = RecordingCommunityAPI()
+    let now = Date()
+    let events = [
+        CommunityAnalyticsEvent(
+            timestampMs: now.timeIntervalSince1970 * 1000 - 60_000,
+            model: "claude-opus-4",
+            costCents: 250,
+            billingKind: .unknown
+        )
+    ]
+    let community = CommunityStore(
+        settings: communityStoreSettings(defaults),
+        interactionTracker: InteractionTracker(defaults: defaults),
+        client: api,
+        loadCursorDisplayName: { nil },
+        analyticsEvents: { events }
+    )
+
+    await community.activateCommunity()
+
+    let snapshots = await api.snapshots
+    #expect(snapshots.count == 1)
+    let nickname = snapshots.first?.nickname
+    #expect(nickname.map(NicknameGenerator.isValidFormat) == true)
+    #expect(snapshots.first?.dailyReports?.isEmpty == false)
+    #expect(snapshots.first?.dailyReports?.allSatisfy { $0.nicknameSource == "random" } == true)
+    #expect(community.needsCursorSignIn == false)
+    #expect(community.displayNickname == nickname)
+    #expect(community.displayNickname != "Unknown")
+    #expect(community.lastError == nil)
+    #expect(community.rank?.rank == 2)
+
+    let reloaded = CommunityStore(
+        settings: communityStoreSettings(defaults),
+        interactionTracker: InteractionTracker(defaults: defaults),
+        client: api,
+        loadCursorDisplayName: { nil },
+        analyticsEvents: { events }
+    )
+    #expect(reloaded.displayNickname == nickname)
+    #expect(reloaded.needsCursorSignIn == false)
+}
+
+@Test @MainActor func cursorSignInRenamesClaudeOnlyNicknameOnce() async {
+    let (suite, defaults) = communityStoreDefaults()
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let api = RecordingCommunityAPI()
+    let settings = communityStoreSettings(defaults)
+    let events = [
+        CommunityAnalyticsEvent(
+            timestampMs: Date().timeIntervalSince1970 * 1000 - 60_000,
+            model: "claude-opus-4",
+            costCents: 250,
+            billingKind: .unknown
+        )
+    ]
+    let claudeOnly = CommunityStore(
+        settings: settings,
+        interactionTracker: InteractionTracker(defaults: defaults),
+        client: api,
+        loadCursorDisplayName: { nil },
+        analyticsEvents: { events }
+    )
+    await claudeOnly.activateCommunity()
+    let fallback = claudeOnly.displayNickname
+
+    let signedIn = CommunityStore(
+        settings: settings,
+        interactionTracker: InteractionTracker(defaults: defaults),
+        client: api,
+        loadCursorDisplayName: { "Ada Lovelace" },
+        analyticsEvents: { events }
+    )
+    await signedIn.activateCommunity()
+    await signedIn.activateCommunity()
+
+    let snapshots = await api.snapshots
+    #expect(snapshots.count == 3)
+    #expect(snapshots[0].nickname == fallback)
+    #expect(snapshots[0].previousNickname == nil)
+    #expect(snapshots[1].nickname == "Ada Lovelace")
+    #expect(snapshots[1].previousNickname == fallback)
+    #expect(snapshots[1].dailyReports?.allSatisfy { $0.nicknameSource == "cursor" } == true)
+    #expect(snapshots[2].nickname == "Ada Lovelace")
+    #expect(snapshots[2].previousNickname == nil)
+    #expect(signedIn.needsCursorSignIn == false)
+    #expect(signedIn.displayNickname == "Ada Lovelace")
+}
+
+private func communityStoreDefaults() -> (suite: String, defaults: UserDefaults) {
+    let suite = "com.burnrate.community-tests.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defaults.removePersistentDomain(forName: suite)
+    return (suite, defaults)
+}
+
+private func communityStoreSettings(_ defaults: UserDefaults) -> SettingsStore {
+    SettingsStore(defaults: defaults, persistMembershipSecretInKeychain: false)
+}
+
+private actor RecordingCommunityAPI: CommunityAPI {
+    private(set) var snapshots: [CommunitySnapshotPayload] = []
+
+    func postSnapshot(_ payload: CommunitySnapshotPayload) async throws {
+        snapshots.append(payload)
+    }
+
+    func fetchRank(
+        participantId: String,
+        membershipSecret: String,
+        window: CommunityRankWindow
+    ) async throws -> CommunityRankResponse {
+        CommunityRankResponse(
+            window: window.kind == .utcDay ? "utcDay" : "rolling24h",
+            day: window.day,
+            participantCount: 6,
+            rank: 2,
+            yourSpendCents: 250,
+            medianSpendCents: 100,
+            p25SpendCents: 40,
+            p75SpendCents: 200,
+            maxSpendCents: 400,
+            leaderboardNear: [
+                CommunityLeaderboardEntry(rank: 2, nickname: "you", spendCents: 250, isYou: true)
+            ]
+        )
+    }
+
+    func deleteParticipant(participantId: String, membershipSecret: String) async throws {}
 }

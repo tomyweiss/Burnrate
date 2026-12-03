@@ -1,6 +1,16 @@
 import Foundation
 import TokensCore
 
+protocol CommunityAPI: Sendable {
+    func postSnapshot(_ payload: CommunitySnapshotPayload) async throws
+    func fetchRank(
+        participantId: String,
+        membershipSecret: String,
+        window: CommunityRankWindow
+    ) async throws -> CommunityRankResponse
+    func deleteParticipant(participantId: String, membershipSecret: String) async throws
+}
+
 actor CommunityClient {
     private let session: URLSession
     private let baseURL: URL
@@ -79,7 +89,12 @@ actor CommunityClient {
         try validate(response)
     }
 
-    private func validate(
+}
+
+extension CommunityClient: CommunityAPI {}
+
+private extension CommunityClient {
+    func validate(
         _ response: URLResponse,
         data: Data? = nil,
         invalidMembershipSecretMessage: String? = nil

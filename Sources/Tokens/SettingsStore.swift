@@ -38,6 +38,8 @@ final class SettingsStore {
         static let keychainMembershipSecretAccount = "communityMembershipSecret"
         static let communityPendingPreviousNickname = "communityPendingPreviousNickname"
         static let communitySupersededParticipantId = "communitySupersededParticipantId"
+        static let communityFallbackNickname = "communityFallbackNickname"
+        static let communityCursorNicknameApplied = "communityCursorNicknameApplied"
         /// Legacy keys cleared on load (random/anonymous nicknames removed).
         static let communityNickname = "communityNickname"
         static let communityNicknameSource = "communityNicknameSource"
@@ -392,6 +394,25 @@ final class SettingsStore {
         }
     }
 
+    /// Leaderboard name used when Cursor has no display name, such as Claude Code only.
+    var communityFallbackNickname: String? {
+        didSet {
+            if let communityFallbackNickname {
+                defaults.set(communityFallbackNickname, forKey: Keys.communityFallbackNickname)
+            } else {
+                defaults.removeObject(forKey: Keys.communityFallbackNickname)
+            }
+        }
+    }
+
+    /// True after a snapshot has been uploaded with the Cursor display name.
+    /// Stops the Claude Code fallback name from being sent as a rename on every launch.
+    var communityCursorNicknameApplied: Bool {
+        didSet {
+            defaults.set(communityCursorNicknameApplied, forKey: Keys.communityCursorNicknameApplied)
+        }
+    }
+
     /// Participant id replaced during credential recovery; sent once so the server can retire the old row.
     var communitySupersededParticipantId: String? {
         didSet {
@@ -459,6 +480,20 @@ final class SettingsStore {
             return defaultVisibleUsageTabs.map(\.rawValue)
         }
         return tabs.map(\.rawValue)
+    }
+
+    /// Stable leaderboard name for someone with no Cursor display name.
+    /// Reuses a pending legacy nickname so a later Cursor sign-in can rename that same row.
+    func ensureCommunityFallbackNickname() -> String {
+        if let communityFallbackNickname {
+            let trimmed = communityFallbackNickname.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return trimmed }
+        }
+        let pending = communityPendingPreviousNickname?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let nickname = (pending?.isEmpty == false) ? pending! : NicknameGenerator.random()
+        communityFallbackNickname = nickname
+        return nickname
     }
 
     /// Ensures a participant id exists; call when enabling sharing.
@@ -629,6 +664,8 @@ final class SettingsStore {
         communityPendingPreviousNickname = defaults.string(
             forKey: Keys.communityPendingPreviousNickname
         )
+        communityFallbackNickname = defaults.string(forKey: Keys.communityFallbackNickname)
+        communityCursorNicknameApplied = defaults.bool(forKey: Keys.communityCursorNicknameApplied)
         communitySupersededParticipantId = defaults.string(
             forKey: Keys.communitySupersededParticipantId
         )
