@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.60.23
+
+- Community uses your Claude account name when Cursor is not signed in. Before, Claude Code-only use appeared under a generated name such as slate-raven. Signing in to Cursor later still switches the leaderboard to your Cursor name.
+
 ## 0.60.22
 
 - Community works when you only use Claude Code. Before, the leaderboard asked you to sign in to Cursor and said community data was not available yet. You appear under a stable generated name, and your Claude Code spend is included. Signing in to Cursor later switches that name to your Cursor name.

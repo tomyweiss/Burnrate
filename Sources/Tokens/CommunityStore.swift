@@ -9,12 +9,14 @@ final class CommunityStore {
     private(set) var lastError: String?
     private(set) var rankIsStale = false
     private(set) var cursorDisplayName: String?
+    private(set) var claudeDisplayName: String?
     var selectedWindow: CommunityRankWindow = .rolling24h
 
     private let settings: SettingsStore
     private let client: any CommunityAPI
     private let interactionTracker: InteractionTracker
     private let loadCursorDisplayNameFn: @Sendable () -> String?
+    private let loadClaudeDisplayNameFn: @Sendable () -> String?
     private let analyticsEventsOverride: (@MainActor () -> [CommunityAnalyticsEvent])?
     private weak var usageStore: UsageStore?
     private weak var claudeCodeStore: ClaudeCodeStore?
@@ -31,12 +33,14 @@ final class CommunityStore {
         interactionTracker: InteractionTracker,
         client: any CommunityAPI = CommunityClient(),
         loadCursorDisplayName: @escaping @Sendable () -> String? = { TokenProvider.loadCursorDisplayName() },
+        loadClaudeDisplayName: @escaping @Sendable () -> String? = { ClaudeAccountName.loadDisplayName() },
         analyticsEvents: (@MainActor () -> [CommunityAnalyticsEvent])? = nil
     ) {
         self.settings = settings
         self.interactionTracker = interactionTracker
         self.client = client
         self.loadCursorDisplayNameFn = loadCursorDisplayName
+        self.loadClaudeDisplayNameFn = loadClaudeDisplayName
         self.analyticsEventsOverride = analyticsEvents
         settings.shareCommunityUsage = true
         _ = settings.ensureCommunityParticipantId()
@@ -61,42 +65,52 @@ final class CommunityStore {
     }
 
     func refreshCursorDisplayName() {
-        let trimmed = loadCursorDisplayNameFn()?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        cursorDisplayName = trimmed.isEmpty ? nil : trimmed
-        if cursorDisplayName == nil {
+        cursorDisplayName = Self.trimmedName(loadCursorDisplayNameFn())
+        claudeDisplayName = Self.trimmedName(loadClaudeDisplayNameFn())
+        if cursorDisplayName == nil, claudeDisplayName == nil {
             _ = settings.ensureCommunityFallbackNickname()
         }
     }
 
-    /// Cursor profile name when signed in, otherwise a stable generated name.
+    /// Cursor profile name, then the Claude account name, then a stable generated name.
     private func sharingNickname() -> String? {
-        if let cursorDisplayName {
-            let trimmed = cursorDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty { return trimmed }
+        if let cursorDisplayName { return cursorDisplayName }
+        if let claudeDisplayName { return claudeDisplayName }
+        if let existing = Self.trimmedName(settings.communityFallbackNickname) {
+            return existing
         }
         let fallback = settings.ensureCommunityFallbackNickname()
         return fallback.isEmpty ? nil : fallback
     }
 
     private func sharingNicknameSource() -> String {
-        if let cursorDisplayName,
-           !cursorDisplayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return "cursor"
-        }
+        if cursorDisplayName != nil { return "cursor" }
+        if claudeDisplayName != nil { return "claude" }
         return "random"
     }
 
-    /// The first upload after a Cursor sign-in renames the Claude Code fallback once.
-    private func queueCursorNicknameMigrationIfNeeded() {
-        guard let cursorDisplayName,
-              !cursorDisplayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        guard !settings.communityCursorNicknameApplied else { return }
+    /// The first upload of a Cursor or Claude name renames the previous leaderboard name once.
+    private func queueRealNameMigrationIfNeeded() {
+        let source = sharingNicknameSource()
+        guard source == "cursor" || source == "claude" else { return }
+        guard let current = sharingNickname() else { return }
         guard settings.communityPendingPreviousNickname == nil else { return }
-        guard let fallback = settings.communityFallbackNickname?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-              !fallback.isEmpty,
-              fallback != cursorDisplayName else { return }
-        settings.communityPendingPreviousNickname = fallback
+        if Self.trimmedName(settings.communitySettledNickname) == current { return }
+        if source == "cursor",
+           settings.communityCursorNicknameApplied,
+           settings.communitySettledNickname == nil {
+            return
+        }
+        let previous = Self.trimmedName(settings.communitySettledNickname)
+            ?? Self.trimmedName(settings.communityFallbackNickname)
+        guard let previous, previous != current else { return }
+        settings.communityPendingPreviousNickname = previous
+    }
+
+    private static func trimmedName(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     /// One-time upgrade: reconcile old random nicknames to the Cursor display name on the server.
@@ -253,7 +267,7 @@ final class CommunityStore {
             return false
         }
 
-        queueCursorNicknameMigrationIfNeeded()
+        queueRealNameMigrationIfNeeded()
 
         do {
             let payload = try buildSnapshotPayload(participantId: participantId, nickname: nickname)
@@ -261,11 +275,16 @@ final class CommunityStore {
             lastUploadAt = Date()
             lastUploadedClaudeFingerprint = Self.uploadFingerprint(claudeCodeStore?.communityAnalyticsEvents ?? [])
             lastError = nil
-            if sharingNicknameSource() == "cursor" {
+            let source = sharingNicknameSource()
+            if source == "cursor" || source == "claude" {
                 clearPendingNicknameReconciliation()
-                settings.communityCursorNicknameApplied = true
+                settings.communitySettledNickname = nickname
+                if source == "cursor" {
+                    settings.communityCursorNicknameApplied = true
+                }
             } else {
                 settings.communityCursorNicknameApplied = false
+                settings.communitySettledNickname = nil
             }
             settings.communitySupersededParticipantId = nil
             return true
@@ -288,7 +307,8 @@ final class CommunityStore {
     private func reconcilePendingNicknameIfNeeded() async {
         guard settings.communityPendingPreviousNickname != nil,
               let participantId = settings.communityParticipantId,
-              let nickname = cursorDisplayName else { return }
+              let nickname = sharingNickname(),
+              sharingNicknameSource() != "random" else { return }
 
         let reconciled = await uploadSnapshot(participantId: participantId, nickname: nickname, force: true)
         if reconciled {
