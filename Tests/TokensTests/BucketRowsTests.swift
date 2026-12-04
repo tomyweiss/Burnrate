@@ -39,6 +39,19 @@ import Testing
     #expect(noReset.last?.detail == nil)
 }
 
+@Test func cursorBucketsShowOnlyTheSharedPoolOnUnifiedAccounts() {
+    // usage-summary still sends a plan object at 0% after the switch.
+    let pools = IncludedPools(cursorModelsPercent: 0, otherModelsPercent: 0, hasOtherModelsBucket: true)
+    let utc = TimeZone(secondsFromGMT: 0)!
+    let grok = GrokBotUsage(percentUsed: 3.7, resetsAt: Date(timeIntervalSince1970: 1_795_435_200), isUnified: true)
+
+    let meters = CursorBucketMeters.make(pools: pools, grokBot: grok, timeZone: utc)
+
+    #expect(meters.map(\.title) == ["Grok Bot"])
+    #expect(meters.map(\.percent) == [3.7])
+    #expect(meters.map(\.detail) == ["resets Nov 23"])
+}
+
 @Test func bucketMeterSpeaksPercentAndReset() {
     #expect(
         BucketMeter(title: "Grok Bot", percent: 12.4, detail: "resets Nov 23").accessibilityLabel
