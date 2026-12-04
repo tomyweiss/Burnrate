@@ -10,7 +10,8 @@ private func cursorSource(
     other: Bool = false,
     grok: Bool = false,
     windowDollars: Double = 12.40,
-    spendIsPlaceholder: Bool = false
+    spendIsPlaceholder: Bool = false,
+    unifiedPool: Bool = false
 ) -> MenuBarState.Cursor {
     MenuBarState.Cursor(
         enabled: enabled,
@@ -24,7 +25,8 @@ private func cursorSource(
         spendIsPlaceholder: spendIsPlaceholder,
         cursorModelsPercent: 72.4,
         otherModelsPercent: 45,
-        grokBotPercent: 10.2
+        grokBotPercent: 10.2,
+        unifiedPool: unifiedPool
     )
 }
 
@@ -136,6 +138,26 @@ private func claudeSource(
         claude: claudeSource(spend: true)
     )
     #expect(presentation.statusText == "~$31.20")
+}
+
+@Test func menuBarUnifiedPoolReplacesThePoolPercents() {
+    let pools = MenuBarState.presentation(
+        cursor: cursorSource(spend: true, cursor: true, other: true, unifiedPool: true),
+        claude: claudeSource(installed: false)
+    )
+    #expect(pools.statusText == "$12.40 · 10%")
+
+    let all = MenuBarState.presentation(
+        cursor: cursorSource(cursor: true, grok: true, unifiedPool: true),
+        claude: claudeSource(installed: false)
+    )
+    #expect(all.statusText == "10%")
+
+    let spendOnly = MenuBarState.presentation(
+        cursor: cursorSource(spend: true, unifiedPool: true),
+        claude: claudeSource(installed: false)
+    )
+    #expect(spendOnly.statusText == "$12.40")
 }
 
 @Test func menuBarDisabledCursorDropsCursorFigures() {

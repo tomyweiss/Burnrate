@@ -21,12 +21,21 @@ struct BucketMeter: Equatable, Sendable {
 enum CursorBucketMeters {
     /// Cursor models is always shown. Other models stays up while pools are
     /// loading and comes down once a period reports no separate bucket.
-    /// Grok Bot is left out when the account has no weekly allowance.
+    /// Grok Bot is left out when the account has no weekly allowance. On a
+    /// unified account it is the only pool, so it is the only meter.
     static func make(
         pools: IncludedPools?,
         grokBot: GrokBotUsage?,
         timeZone: TimeZone = .current
     ) -> [BucketMeter] {
+        if let grokBot, grokBot.isUnified {
+            return [BucketMeter(
+                title: "Grok Bot",
+                percent: grokBot.percentUsed,
+                detail: grokBot.resetCaption(timeZone: timeZone).map { "resets \($0)" },
+                help: "Share of the weekly included pool used, shared by Cursor and Grok Bot"
+            )]
+        }
         var meters = [BucketMeter(
             title: "Cursor models",
             percent: pools?.cursorModelsPercent,

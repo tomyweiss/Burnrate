@@ -17,6 +17,8 @@ enum MenuBarState {
         var cursorModelsPercent: Double?
         var otherModelsPercent: Double?
         var grokBotPercent: Double?
+        /// Unified billing: the Grok Bot pool stands in for the Cursor and Other models pools.
+        var unifiedPool: Bool = false
     }
 
     struct Claude: Equatable, Sendable {
@@ -53,11 +55,12 @@ enum MenuBarState {
         let claudeVisible = claude.installed && claude.enabled
         let showLimits = claudeVisible && claude.limitsEnabled
         let cursorVisible = showsCursorParts(cursor: cursor, claude: claude)
+        let showsPools = cursor.showsCursorModels || cursor.showsOtherModels
         let input = StatusBarFigures.Input(
             showsWindowSpend: cursorVisible && cursor.showsWindowSpend,
-            showsCursorModels: cursorVisible && cursor.showsCursorModels,
-            showsOtherModels: cursorVisible && cursor.showsOtherModels,
-            showsGrokBot: cursorVisible && cursor.showsGrokBot,
+            showsCursorModels: cursorVisible && cursor.showsCursorModels && !cursor.unifiedPool,
+            showsOtherModels: cursorVisible && cursor.showsOtherModels && !cursor.unifiedPool,
+            showsGrokBot: cursorVisible && (cursor.showsGrokBot || (cursor.unifiedPool && showsPools)),
             windowDollars: cursor.windowDollars,
             spendIsPlaceholder: cursor.spendIsPlaceholder,
             cursorModelsPercent: cursor.cursorModelsPercent,
@@ -102,7 +105,8 @@ enum MenuBarState {
                 spendIsPlaceholder: !store.hasCompletedFetch && store.lastError == nil,
                 cursorModelsPercent: store.includedPools?.cursorModelsPercent,
                 otherModelsPercent: store.includedPools?.otherModelsPercent,
-                grokBotPercent: store.grokBotUsage?.percentUsed
+                grokBotPercent: store.grokBotUsage?.percentUsed,
+                unifiedPool: store.grokBotUsage?.isUnified ?? false
             ),
             claude: Claude(
                 installed: claudeCode.isInstalled,

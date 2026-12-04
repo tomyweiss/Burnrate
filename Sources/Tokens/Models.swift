@@ -217,6 +217,9 @@ struct IncludedPools: Sendable, Hashable {
 struct GrokBotUsage: Sendable, Hashable {
     let percentUsed: Double
     let resetsAt: Date?
+    /// Unified billing: Cursor and Grok Bot draw from this one weekly pool, and
+    /// `usage-summary` keeps reporting its old monthly pools at 0%.
+    var isUnified: Bool = false
 
     func resetCaption(timeZone: TimeZone = .current) -> String? {
         guard let resetsAt else { return nil }
@@ -242,7 +245,11 @@ struct GrokBotUsage: Sendable, Hashable {
         else {
             return nil
         }
-        return GrokBotUsage(percentUsed: percent, resetsAt: resetDate(json["nextResetTimestampUtc"]))
+        return GrokBotUsage(
+            percentUsed: percent,
+            resetsAt: resetDate(json["nextResetTimestampUtc"]),
+            isUnified: isTrue(json["isUnified"])
+        )
     }
 
     private static func isTrue(_ value: Any?) -> Bool {

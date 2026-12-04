@@ -228,6 +228,26 @@ private func parseGrokBot(_ json: String) -> GrokBotUsage? {
     let utc = TimeZone(secondsFromGMT: 0)!
     #expect(usage?.resetCaption(timeZone: utc) == "Oct 22")
     #expect(usage?.meterCaption(timeZone: utc) == "10% · resets Oct 22")
+    #expect(usage?.isUnified == false)
+}
+
+@Test func grokBotReadsUnifiedBilling() {
+    let usage = parseGrokBot("""
+    {
+      "currentPeriodStart": "2026-11-30T13:25:51.031Z",
+      "nextResetTimestampUtc": "2026-12-07T13:25:51.031Z",
+      "usagePercent": 3.7079158768841953,
+      "hasAvailableUsage": true,
+      "hasNonZeroIncludedLimit": true,
+      "grokPlanLabel": "Grok Bot Plan",
+      "cursorPlanName": "Ultra",
+      "isUnified": true,
+      "billingBrand": "SAND_BILLING_BRAND_GROK"
+    }
+    """)
+
+    #expect(usage?.percentUsed == 3.7079158768841953)
+    #expect(usage?.isUnified == true)
 }
 
 @Test func grokBotSubOnePercentDisplaysAsOne() {
