@@ -424,6 +424,8 @@ struct SessionUsage: Identifiable, Sendable, Hashable {
     let workspaceName: String?
     let isCloud: Bool
     let isArchived: Bool
+    /// A Grok Build Project. Its children are the worker agents it assigned tasks to.
+    var isProject: Bool = false
     let repoName: String?
     let branchName: String?
     /// Cost from this conversation's own billing events (excludes subagents).
@@ -493,6 +495,7 @@ struct SessionUsage: Identifiable, Sendable, Hashable {
             workspaceName: meta.workspaceName ?? workspaceName,
             isCloud: meta.isCloud || isCloud || conversationId.hasPrefix("bc-"),
             isArchived: meta.isArchived || isArchived,
+            isProject: meta.isProject || isProject,
             repoName: meta.repoName ?? repoName,
             branchName: meta.branchName ?? branchName,
             ownCostCents: ownCostCents,

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.60.25
+
+- Grok Build Projects show up as one session under the Project's name, with a Project icon. Their cost includes the worker agents the Project handed tasks to, and each worker opens inside it, named after its task (for example "SCB-5 Local agent context"). Before, the Project and each worker were separate untitled cloud sessions.
+- Cloud agents started from the Grok Build app show their title and repository. The app no longer saves them where Burnrate looked.
+
 ## 0.60.24
 
 - Cursor's usage rings work on accounts that moved to unified billing. Cursor and Grok Bot now share one weekly pool there, and Cursor kept reporting the old Cursor models and Other models pools at 0%. Those accounts now show the shared pool, in the panel and in the menu bar.

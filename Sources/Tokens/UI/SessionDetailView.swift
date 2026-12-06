@@ -177,7 +177,10 @@ struct SessionDetailView: View {
         PillPicker(
             selection: $detailTab,
             options: SessionDetailTab.allCases.map { tab in
-                PillPicker.Option(value: tab, title: tab.title)
+                PillPicker.Option(
+                    value: tab,
+                    title: tab == .subagents && session.isProject ? "Workers" : tab.title
+                )
             },
             size: .compact,
             style: .flat
@@ -308,6 +311,12 @@ struct SessionDetailView: View {
                             .foregroundStyle(.secondary)
                             .accessibilityLabel("Subagent")
                     }
+                    if session.isProject {
+                        Image(systemName: "chevron.left.forwardslash.chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Project")
+                    }
                     Text(session.displayName)
                         .font(.callout.weight(.semibold))
                         .lineLimit(1)
@@ -350,7 +359,8 @@ struct SessionDetailView: View {
     private var subtitle: String {
         var parts: [String] = []
         if showsSubagentTabs, detailTab == .subagents {
-            parts.append(subagents.count == 1 ? "1 subagent" : "\(subagents.count) subagents")
+            let noun = session.isProject ? "worker" : "subagent"
+            parts.append("\(subagents.count) \(noun)\(subagents.count == 1 ? "" : "s")")
         } else {
             parts.append(prompts.count == 1 ? "1 prompt" : "\(prompts.count) prompts")
         }
@@ -403,6 +413,7 @@ private extension SessionUsage {
             workspaceName: workspaceName,
             isCloud: isCloud,
             isArchived: isArchived,
+            isProject: isProject,
             repoName: repoName,
             branchName: branchName,
             ownCostCents: ownCostCents,
