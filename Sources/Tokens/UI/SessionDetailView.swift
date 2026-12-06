@@ -133,6 +133,8 @@ struct SessionDetailView: View {
         .onAppear {
             if !showsSubagentTabs {
                 detailTab = .prompts
+            } else if session.isProject, prompts.isEmpty {
+                detailTab = .subagents
             }
         }
         .task(id: session.conversationId) {
@@ -177,7 +179,10 @@ struct SessionDetailView: View {
         PillPicker(
             selection: $detailTab,
             options: SessionDetailTab.allCases.map { tab in
-                PillPicker.Option(value: tab, title: tab.title)
+                PillPicker.Option(
+                    value: tab,
+                    title: tab == .subagents && session.isProject ? "Workers" : tab.title
+                )
             },
             size: .compact,
             style: .flat
@@ -205,11 +210,7 @@ struct SessionDetailView: View {
     @ViewBuilder
     private var promptsBody: some View {
         if prompts.isEmpty {
-            Text(
-                session.conversationId.hasPrefix("sand-subagent-")
-                    ? "No local transcript for this Grok Bot task"
-                    : "No prompts recorded for this session"
-            )
+            Text(emptyPromptsMessage)
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
@@ -232,6 +233,19 @@ struct SessionDetailView: View {
                 .padding(.bottom, 8)
             }
         }
+    }
+
+    private var emptyPromptsMessage: String {
+        if session.conversationId.hasPrefix("sand-subagent-") {
+            return "No local transcript for this Grok Bot task"
+        }
+        if session.isCloud, session.isSubagent {
+            return "Grok Build keeps this worker's conversation in the cloud"
+        }
+        if session.isCloud {
+            return "Cloud agent prompts are not stored on this Mac"
+        }
+        return "No prompts recorded for this session"
     }
 
     @ViewBuilder
@@ -275,13 +289,19 @@ struct SessionDetailView: View {
         }
     }
 
+    private var childNoun: String { session.isProject ? "worker" : "subagent" }
+
+    private var childCount: String {
+        "\(subagents.count) \(childNoun)\(subagents.count == 1 ? "" : "s")"
+    }
+
     private var subagentCostSummary: some View {
         let subagentTotal = subagents.reduce(0.0) { $0 + $1.ownCostCents }
         return VStack(alignment: .leading, spacing: 4) {
-            Text("Own \(MoneyFormat.stringFromCents(session.ownCostCents, style: costStyle)) · Subagents \(MoneyFormat.stringFromCents(subagentTotal, style: costStyle)) · Total \(MoneyFormat.stringFromCents(session.costCents, style: costStyle))")
+            Text("Own \(MoneyFormat.stringFromCents(session.ownCostCents, style: costStyle)) · \(childNoun.capitalized)s \(MoneyFormat.stringFromCents(subagentTotal, style: costStyle)) · Total \(MoneyFormat.stringFromCents(session.costCents, style: costStyle))")
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
-            Text(subagents.count == 1 ? "1 subagent" : "\(subagents.count) subagents")
+            Text(childCount)
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
         }
@@ -308,6 +328,12 @@ struct SessionDetailView: View {
                             .foregroundStyle(.secondary)
                             .accessibilityLabel("Subagent")
                     }
+                    if session.isProject {
+                        Image(systemName: "chevron.left.forwardslash.chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Project")
+                    }
                     Text(session.displayName)
                         .font(.callout.weight(.semibold))
                         .lineLimit(1)
@@ -331,7 +357,7 @@ struct SessionDetailView: View {
     }
 
     private var headerCostCents: Double {
-        if showsSubagentTabs, detailTab == .prompts {
+        if showsSubagentTabs, detailTab == .prompts, !prompts.isEmpty {
             return prompts.reduce(0) { $0 + $1.costCents }
         }
         return session.costCents
@@ -350,7 +376,7 @@ struct SessionDetailView: View {
     private var subtitle: String {
         var parts: [String] = []
         if showsSubagentTabs, detailTab == .subagents {
-            parts.append(subagents.count == 1 ? "1 subagent" : "\(subagents.count) subagents")
+            parts.append(childCount)
         } else {
             parts.append(prompts.count == 1 ? "1 prompt" : "\(prompts.count) prompts")
         }
@@ -403,6 +429,7 @@ private extension SessionUsage {
             workspaceName: workspaceName,
             isCloud: isCloud,
             isArchived: isArchived,
+            isProject: isProject,
             repoName: repoName,
             branchName: branchName,
             ownCostCents: ownCostCents,

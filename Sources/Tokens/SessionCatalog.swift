@@ -8,6 +8,8 @@ struct SessionMeta: Sendable, Hashable {
     let workspaceFSPath: String?
     let isCloud: Bool
     let isArchived: Bool
+    /// A Grok Build Project: the agent that assigns tasks to worker agents.
+    let isProject: Bool
     let repoName: String?
     let branchName: String?
 
@@ -18,6 +20,7 @@ struct SessionMeta: Sendable, Hashable {
         workspaceFSPath: String? = nil,
         isCloud: Bool = false,
         isArchived: Bool = false,
+        isProject: Bool = false,
         repoName: String? = nil,
         branchName: String? = nil
     ) {
@@ -27,6 +30,7 @@ struct SessionMeta: Sendable, Hashable {
         self.workspaceFSPath = workspaceFSPath
         self.isCloud = isCloud || conversationId.hasPrefix("bc-")
         self.isArchived = isArchived
+        self.isProject = isProject
         self.repoName = repoName
         self.branchName = branchName
     }
@@ -173,11 +177,14 @@ enum SessionCatalog {
     }
 
     /// Resolve titles/workspaces for the given conversation IDs from local Cursor state.
-    /// Checks the desktop IDE database, the agent host, CLI store.db files, then the cloud agent cache.
+    /// Checks the desktop IDE database, the agent host, CLI store.db files, the cloud
+    /// agent cache, the Grok Build session index, then Project task boards.
     static func lookup(
         conversationIds: Set<String>,
         grokNames: [String: String] = [:],
         agentHostDirectory: URL = AgentHostStore.sessionsDirectory,
+        grokBuildIndex: URL = GrokBuildStore.searchIndexURL,
+        grokBuildTasks: URL = GrokBuildStore.trackedTasksURL,
         agentHostLinks: URL = AgentHostStore.subagentLinksURL
     ) -> [String: SessionMeta] {
         guard !conversationIds.isEmpty else { return [:] }
@@ -230,6 +237,42 @@ enum SessionCatalog {
             }
         }
 
+        let indexed = GrokBuildStore.sessions(conversationIds: conversationIds, indexURL: grokBuildIndex)
+        for (id, entry) in indexed {
+            let existing = result[id] ?? SessionMeta(conversationId: id)
+            let isCloud = existing.isCloud || entry.isCloud
+            let localPath = isCloud ? nil : entry.workspace
+            result[id] = SessionMeta(
+                conversationId: id,
+                name: existing.name ?? entry.title,
+                workspaceName: existing.workspaceName
+                    ?? localPath.map { URL(fileURLWithPath: $0).lastPathComponent },
+                workspaceFSPath: existing.workspaceFSPath ?? localPath,
+                isCloud: isCloud,
+                isArchived: existing.isArchived,
+                isProject: existing.isProject || entry.isProject,
+                repoName: existing.repoName ?? (isCloud ? entry.workspace : nil),
+                branchName: existing.branchName ?? entry.branchName
+            )
+        }
+
+        for (id, worker) in GrokBuildStore.projectWorkers(tasksURL: grokBuildTasks, indexURL: grokBuildIndex)
+        where conversationIds.contains(id) {
+            let existing = result[id] ?? SessionMeta(conversationId: id)
+            guard existing.name == nil, let taskTitle = worker.taskTitle else { continue }
+            result[id] = SessionMeta(
+                conversationId: id,
+                name: taskTitle,
+                workspaceName: existing.workspaceName,
+                workspaceFSPath: existing.workspaceFSPath,
+                isCloud: existing.isCloud,
+                isArchived: existing.isArchived,
+                isProject: existing.isProject,
+                repoName: existing.repoName,
+                branchName: existing.branchName
+            )
+        }
+
         for id in conversationIds where result[id] == nil {
             result[id] = SessionMeta(conversationId: id)
         }
@@ -247,6 +290,7 @@ enum SessionCatalog {
                 workspaceFSPath: existing.workspaceFSPath,
                 isCloud: existing.isCloud,
                 isArchived: existing.isArchived,
+                isProject: existing.isProject,
                 repoName: existing.repoName,
                 branchName: existing.branchName
             )
@@ -262,6 +306,7 @@ enum SessionCatalog {
                     workspaceFSPath: existing.workspaceFSPath,
                     isCloud: true,
                     isArchived: existing.isArchived,
+                    isProject: existing.isProject,
                     repoName: existing.repoName,
                     branchName: existing.branchName
                 )
