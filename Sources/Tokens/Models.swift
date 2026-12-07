@@ -444,6 +444,8 @@ struct SessionUsage: Identifiable, Sendable, Hashable {
     let parentConversationId: String?
     /// Direct child subagent conversation ids (not transitive).
     let childConversationIds: [String]
+    /// Started by a Cursor Automation rather than by someone on this Mac.
+    var isAutomation = false
 
     var isSubagent: Bool { parentConversationId != nil }
     var hasSubagents: Bool { !childConversationIds.isEmpty }
@@ -516,7 +518,8 @@ struct SessionUsage: Identifiable, Sendable, Hashable {
             lastTimestampMs: lastTimestampMs,
             models: models,
             parentConversationId: parentConversationId,
-            childConversationIds: childConversationIds
+            childConversationIds: childConversationIds,
+            isAutomation: meta.isAutomation || isAutomation
         )
     }
 }

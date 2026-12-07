@@ -1,5 +1,6 @@
 import Foundation
 import SQLite3
+import TokensCore
 
 struct SessionMeta: Sendable, Hashable {
     let conversationId: String
@@ -12,6 +13,8 @@ struct SessionMeta: Sendable, Hashable {
     let isProject: Bool
     let repoName: String?
     let branchName: String?
+    /// Started by a Cursor Automation rather than by someone on this Mac.
+    let isAutomation: Bool
 
     init(
         conversationId: String,
@@ -22,7 +25,8 @@ struct SessionMeta: Sendable, Hashable {
         isArchived: Bool = false,
         isProject: Bool = false,
         repoName: String? = nil,
-        branchName: String? = nil
+        branchName: String? = nil,
+        isAutomation: Bool = false
     ) {
         self.conversationId = conversationId
         self.name = name
@@ -33,6 +37,7 @@ struct SessionMeta: Sendable, Hashable {
         self.isProject = isProject
         self.repoName = repoName
         self.branchName = branchName
+        self.isAutomation = isAutomation
     }
 
     var displayName: String {
@@ -185,7 +190,8 @@ enum SessionCatalog {
         agentHostDirectory: URL = AgentHostStore.sessionsDirectory,
         grokBuildIndex: URL = GrokBuildStore.searchIndexURL,
         grokBuildTasks: URL = GrokBuildStore.trackedTasksURL,
-        agentHostLinks: URL = AgentHostStore.subagentLinksURL
+        agentHostLinks: URL = AgentHostStore.subagentLinksURL,
+        cloudTitles: [String: CloudAgentInfo.Title] = CloudAgentTitleSync.savedTitles()
     ) -> [String: SessionMeta] {
         guard !conversationIds.isEmpty else { return [:] }
 
@@ -311,6 +317,24 @@ enum SessionCatalog {
                     branchName: existing.branchName
                 )
             }
+        }
+
+        for id in conversationIds {
+            guard let title = cloudTitles[id], let existing = result[id],
+                  (existing.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "").isEmpty
+            else { continue }
+            result[id] = SessionMeta(
+                conversationId: id,
+                name: title.name,
+                workspaceName: existing.workspaceName,
+                workspaceFSPath: existing.workspaceFSPath,
+                isCloud: true,
+                isArchived: existing.isArchived,
+                isProject: existing.isProject,
+                repoName: existing.repoName,
+                branchName: existing.branchName,
+                isAutomation: title.isAutomation
+            )
         }
 
         return result

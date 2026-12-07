@@ -80,7 +80,7 @@ No Dock icon. Cursor auth comes from the local IDE login. Claude Code spend is r
 
 - Cursor token from `state.vscdb`, Agent CLI `~/.cursor/auth.json`, or the CLI Keychain login (not stored by Burnrate)
 - Cursor costs from `chargedCents` on dashboard usage events (network)
-- Cursor session names / workspaces from local composer metadata
+- Cursor session names / workspaces from local composer metadata. Cloud agents with no local title get it from Cursor once (saved locally), and Cursor Automation runs are marked with a clock icon. The same lookup links a new Project worker to the Project that launched it
 - Claude Code from `~/.claude/projects` (session and subagent `.jsonl`). Incremental index at `~/Library/Application Support/Burnrate/claude-index.json`. Never uploaded
 - Claude Code cost is local token counts × a bundled Anthropic API list-price table, including separate 5-minute and 1-hour cache-write prices. Unknown models: tokens shown, cost excluded
 - Plan limits (opt-in): `Claude Code-credentials` Keychain item, read in memory only. When the token is expired or rejected, renewed with its refresh token (`POST https://platform.claude.com/v1/oauth/token`, at most every 5 minutes) and written back to the same item. `GET https://api.anthropic.com/api/oauth/usage` at most once a minute. Does not consume model usage

@@ -499,7 +499,8 @@ private extension SessionUsage {
             lastTimestampMs: lastTimestampMs,
             models: models,
             parentConversationId: parentConversationId,
-            childConversationIds: childConversationIds
+            childConversationIds: childConversationIds,
+            isAutomation: isAutomation
         )
     }
 }
