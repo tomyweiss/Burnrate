@@ -12,6 +12,16 @@ enum AgentHostStore {
             .appendingPathComponent(".grok/agent-host-daemon/sessions")
     }
 
+    static var projectsDirectory: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".grok/agent-host-daemon/projects")
+    }
+
+    static var subagentLinksURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Cursor/molten/subagent-links.json")
+    }
+
     static func meta(
         sessionId: String,
         directory: URL = sessionsDirectory
@@ -55,7 +65,56 @@ enum AgentHostStore {
                 turnIndex: pointer.turnIndex
             ))
         }
+        if let boundary = prompts.lastIndex(where: { AgentHostTranscript.isSideChatBoundary($0.text) }) {
+            prompts.removeSubrange(...boundary)
+        }
         return prompts
+    }
+
+    /// Titles and parents Grok Build keeps for Task subagents, whose own
+    /// `meta.json` has neither.
+    static func linkedSubagents(url: URL = subagentLinksURL) -> [String: AgentHostTranscript.SubagentLink] {
+        guard let data = try? Data(contentsOf: url) else { return [:] }
+        return AgentHostTranscript.subagentLinks(fromJSON: data)
+    }
+
+    /// Subagent and side chat transcripts are filed under their parent:
+    /// `projects/<workspace>/agent-transcripts/<parent>/subagents/<child>.jsonl`.
+    static func transcriptParents(projectsDirectory: URL = projectsDirectory) -> [String: String] {
+        let fileManager = FileManager.default
+        func children(_ url: URL) -> [String] {
+            (try? fileManager.contentsOfDirectory(atPath: url.path)) ?? []
+        }
+        var parents: [String: String] = [:]
+        for project in children(projectsDirectory) {
+            let transcripts = projectsDirectory
+                .appendingPathComponent(project, isDirectory: true)
+                .appendingPathComponent("agent-transcripts", isDirectory: true)
+            for parent in children(transcripts) {
+                let subagents = transcripts
+                    .appendingPathComponent(parent, isDirectory: true)
+                    .appendingPathComponent("subagents", isDirectory: true)
+                for file in children(subagents) where file.hasSuffix(".jsonl") {
+                    let child = String(file.dropLast(".jsonl".count))
+                    if child != parent, parents[child] == nil {
+                        parents[child] = parent
+                    }
+                }
+            }
+        }
+        return parents
+    }
+
+    /// Parents of agent-host subagents and side chats.
+    static func subagentParents(
+        linksURL: URL = subagentLinksURL,
+        projectsDirectory: URL = projectsDirectory
+    ) -> [String: String] {
+        var parents = transcriptParents(projectsDirectory: projectsDirectory)
+        for (child, link) in linkedSubagents(url: linksURL) {
+            parents[child] = link.parentId
+        }
+        return parents
     }
 
     /// Sessions whose `meta.json` `updatedAtMs` falls in the window.

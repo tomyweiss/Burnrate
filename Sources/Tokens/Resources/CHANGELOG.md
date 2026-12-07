@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.60.25
+
+- Side chats and subagents from the Grok Build app open inside the chat they came from, and their cost counts toward it. Subagents are named after their task (for example "Address review comments"), and a side chat lists only the prompts typed in it, not the history it copied from its parent. Before, each one was a separate session, and subagents had no title.
+
 ## 0.60.24
 
 - Cursor's usage rings work on accounts that moved to unified billing. Cursor and Grok Bot now share one weekly pool there, and Cursor kept reporting the old Cursor models and Other models pools at 0%. Those accounts now show the shared pool, in the panel and in the menu bar.

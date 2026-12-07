@@ -78,6 +78,38 @@ public enum AgentHostTranscript {
         )
     }
 
+    public struct SubagentLink: Sendable, Equatable {
+        public let parentId: String
+        public let title: String?
+
+        public init(parentId: String, title: String?) {
+            self.parentId = parentId
+            self.title = title
+        }
+    }
+
+    /// `subagent-links.json`: `{"<child>": {"parentId": "<parent>", "title": "…"}}`.
+    public static func subagentLinks(fromJSON data: Data) -> [String: SubagentLink] {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return [:]
+        }
+        var links: [String: SubagentLink] = [:]
+        for (child, value) in object {
+            guard let entry = value as? [String: Any],
+                  let parentId = trimmed(entry["parentId"]),
+                  parentId != child
+            else { continue }
+            links[child] = SubagentLink(parentId: parentId, title: trimmed(entry["title"]))
+        }
+        return links
+    }
+
+    /// A side chat starts with a copy of its parent's history, closed by a
+    /// `<side_chat_boundary>` turn. Only what follows belongs to the side chat.
+    public static func isSideChatBoundary(_ text: String) -> Bool {
+        text.localizedStandardContains("<side_chat_boundary>")
+    }
+
     private static func rawText(_ content: Any?) -> String {
         if let text = content as? String { return text }
         guard let parts = content as? [[String: Any]] else { return "" }

@@ -177,7 +177,8 @@ enum SessionCatalog {
     static func lookup(
         conversationIds: Set<String>,
         grokNames: [String: String] = [:],
-        agentHostDirectory: URL = AgentHostStore.sessionsDirectory
+        agentHostDirectory: URL = AgentHostStore.sessionsDirectory,
+        agentHostLinks: URL = AgentHostStore.subagentLinksURL
     ) -> [String: SessionMeta] {
         guard !conversationIds.isEmpty else { return [:] }
 
@@ -193,9 +194,10 @@ enum SessionCatalog {
             }
         }
 
+        let linkedSubagents = AgentHostStore.linkedSubagents(url: agentHostLinks)
         for id in conversationIds {
             guard let host = AgentHostStore.meta(sessionId: id, directory: agentHostDirectory),
-                  let title = host.title
+                  let title = host.title ?? linkedSubagents[id]?.title
             else { continue }
             let existing = result[id] ?? SessionMeta(conversationId: id)
             result[id] = SessionMeta(

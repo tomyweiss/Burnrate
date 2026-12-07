@@ -87,10 +87,22 @@ enum PromptCatalog {
     /// Reading both sides lets us relate children even when the parent has no
     /// billing events in the current window (so it was not in `conversationIds`
     /// until we discover it here).
-    static func subagentParents(conversationIds: Set<String>) -> [String: String] {
-        guard !conversationIds.isEmpty,
-              FileManager.default.fileExists(atPath: ideDatabasePath.path)
-        else { return [:] }
+    static func subagentParents(
+        conversationIds: Set<String>,
+        agentHostLinks: URL = AgentHostStore.subagentLinksURL,
+        agentHostProjects: URL = AgentHostStore.projectsDirectory
+    ) -> [String: String] {
+        guard !conversationIds.isEmpty else { return [:] }
+        var result = ideSubagentParents(conversationIds: conversationIds)
+        let hosted = AgentHostStore.subagentParents(linksURL: agentHostLinks, projectsDirectory: agentHostProjects)
+        for (child, parent) in hosted where result[child] == nil && conversationIds.contains(child) {
+            result[child] = parent
+        }
+        return result
+    }
+
+    private static func ideSubagentParents(conversationIds: Set<String>) -> [String: String] {
+        guard FileManager.default.fileExists(atPath: ideDatabasePath.path) else { return [:] }
 
         var database: OpaquePointer?
         guard sqlite3_open_v2(
