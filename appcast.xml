@@ -6,6 +6,15 @@
         <description>Sparkle appcast. Maintainers: overwrite this file with generate_appcast at release time. Do not publish update items until SUPublicEDKey is Tom's real Sparkle public key.</description>
         <language>en</language>
         <item>
+            <title>0.60.25</title>
+            <pubDate>Mon, 07 Dec 2026 11:24:15 +0200</pubDate>
+            <sparkle:version>06025</sparkle:version>
+            <sparkle:shortVersionString>0.60.25</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/tomyweiss/Burnrate/releases/download/v0.60.25/Burnrate-0.60.25.zip" length="4453515" type="application/octet-stream" sparkle:edSignature="x4MYiVmExz0C/9bMJlmh3MALpTWbVWcmcB5Kup1GlWj88jdS4vYUVjk95uwx4NOUW4EmdjvYBbzjclDxor8DBQ=="/>
+        </item>
+        <item>
             <title>0.60.24</title>
             <pubDate>Fri, 04 Dec 2026 09:00:00 +0200</pubDate>
             <sparkle:version>06024</sparkle:version>
