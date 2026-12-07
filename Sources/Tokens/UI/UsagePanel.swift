@@ -166,6 +166,7 @@ struct UsagePanel: View {
     @AppStorage("modelsCostMetric") private var modelsMetricRaw = CostMetric.total.rawValue
     @AppStorage("skillsCostMetric") private var skillsMetricRaw = CostMetric.total.rawValue
     @AppStorage("sessionsSort") private var sessionsSortRaw = SessionPromptSort.newest.rawValue
+    @AppStorage("sessionsSource") private var sessionsSourceRaw = SessionSourceFilter.all.rawValue
     @State private var sectionSearchText = ""
     @State private var isSectionSearchPresented = false
     @State private var showCustomRangePicker = false
@@ -924,6 +925,8 @@ struct UsagePanel: View {
                     prompts: panelSnapshot.prompts(for: session),
                     subagents: panelSnapshot.childSessions(of: session),
                     windowCostCents: panelSnapshot.windowCostCents,
+                    childNoun: panelSnapshot.childNoun(for: session),
+                    automations: panelSnapshot.automations(for: session),
                     onBack: {
                         if !sessionPath.isEmpty {
                             sessionPath.removeLast()
@@ -980,7 +983,9 @@ struct UsagePanel: View {
                                 tabEmptyText(
                                     ListSearch.isActive(sectionSearchText)
                                         ? ListSearch.noMatchesMessage(sectionSearchText)
-                                        : "No sessions in this window"
+                                        : sessionSourceFilter != .all && !panelSnapshot.rootSessions.isEmpty
+                                            ? "No \(sessionSourceFilter.title) sessions in this window"
+                                            : "No sessions in this window"
                                 )
                             } else {
                                 ForEach(filteredSessions) { session in
@@ -992,6 +997,7 @@ struct UsagePanel: View {
                                         showLocationSubtitle: settings.showLocationSubtitle,
                                         showsStorageBadges: !showsClaudeBranch,
                                         includesBranch: showsClaudeBranch,
+                                        childNoun: panelSnapshot.childNoun(for: session),
                                         onOpen: { openSession(session) }
                                     )
                                     Divider().opacity(0.35)
@@ -1079,6 +1085,7 @@ struct UsagePanel: View {
         .onChange(of: modelsMetricRaw) { _, _ in MenuBarPanelKeeper.keepOpen() }
         .onChange(of: skillsMetricRaw) { _, _ in MenuBarPanelKeeper.keepOpen() }
         .onChange(of: sessionsSortRaw) { _, _ in MenuBarPanelKeeper.keepOpen() }
+        .onChange(of: sessionsSourceRaw) { _, _ in MenuBarPanelKeeper.keepOpen() }
     }
 
     private var tabPicker: some View {
@@ -1155,6 +1162,9 @@ struct UsagePanel: View {
                     }
                 }
                 .pickerStyle(.inline)
+                if !showsClaudeBranch {
+                    sessionSourcePicker
+                }
             case .feed, .bench:
                 EmptyView()
             }
@@ -1167,9 +1177,34 @@ struct UsagePanel: View {
         .buttonStyle(.borderless)
         .menuIndicator(.hidden)
         .fixedSize()
-        .foregroundStyle(.secondary)
-        .help(panelTab.wrappedValue == .sessions ? "Sort sessions" : "Choose the cost figure")
-        .accessibilityLabel(panelTab.wrappedValue == .sessions ? "Sort sessions" : "Cost figure")
+        .foregroundStyle(filtersSessions ? Color.accentColor : Color.secondary)
+        .help(sortMenuHelp)
+        .accessibilityLabel(panelTab.wrappedValue == .sessions ? "Sort and filter sessions" : "Cost figure")
+    }
+
+    private var filtersSessions: Bool {
+        panelTab.wrappedValue == .sessions && sessionSourceFilter != .all
+    }
+
+    private var sortMenuHelp: String {
+        guard panelTab.wrappedValue == .sessions else { return "Choose the cost figure" }
+        guard sessionSourceFilter != .all else { return "Sort and filter sessions" }
+        return "Showing \(sessionSourceFilter.title) sessions only"
+    }
+
+    private var sessionSourcePicker: some View {
+        let sessions = panelSnapshot.rootSessions
+        return Picker("Show", selection: $sessionsSourceRaw) {
+            ForEach(SessionSourceFilter.allCases) { source in
+                Text("\(source.title) (\(sessions.filter(source.includes).count))").tag(source.rawValue)
+            }
+        }
+        .pickerStyle(.inline)
+    }
+
+    /// Remembered across launches; Claude Code sessions are never filtered.
+    private var sessionSourceFilter: SessionSourceFilter {
+        showsClaudeBranch ? .all : SessionSourceFilter(rawValue: sessionsSourceRaw) ?? .all
     }
 
     private func costMetricPicker(selection: Binding<String>) -> some View {
@@ -1253,6 +1288,10 @@ struct UsagePanel: View {
         var sessions = panelSnapshot.rootSessions
         if settings.hideArchivedSessions {
             sessions = sessions.filter { !$0.isArchived }
+        }
+        let sourceFilter = sessionSourceFilter
+        if sourceFilter != .all {
+            sessions = sessions.filter(sourceFilter.includes)
         }
         switch SessionPromptSort(rawValue: sessionsSortRaw) ?? .newest {
         case .newest:

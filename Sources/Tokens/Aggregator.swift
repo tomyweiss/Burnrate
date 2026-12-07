@@ -136,6 +136,11 @@ enum Aggregator {
                 names: grokLibrary.names
             )
         }
+        for id in knownConversationIds where catalog[id]?.name == nil {
+            if let run = grokLibrary.automationRuns[id] {
+                catalog[id] = SessionMeta(conversationId: id, name: run.automationName)
+            }
+        }
         for (id, meta) in extraMeta {
             catalog[id] = meta
         }
@@ -202,7 +207,8 @@ enum Aggregator {
             sparklineCostCents: buckets,
             window: window,
             eventCount: filteredEventCount,
-            fetchedAt: now
+            fetchedAt: now,
+            grokBotAutomations: grokLibrary.activeAutomations
         )
     }
 
@@ -286,8 +292,9 @@ enum Aggregator {
     }
 
     /// Cursor composer links, Grok Build Project task links, Grok Bot transcript
-    /// links, plus a time join for `sand-subagent-…` charges that never land in
-    /// the local transcript.
+    /// links and saved automation runs, plus a time join for `sand-subagent-…`
+    /// charges that never land in the local transcript. Automation runs nothing
+    /// claims go under one group.
     private static func conversationParents(
         conversationIds: Set<String>,
         events: [UsageEvent],
@@ -307,6 +314,9 @@ enum Aggregator {
         for (child, parent) in library.subagentParents where parents[child] == nil && conversationIds.contains(child) {
             parents[child] = parent
         }
+        for (run, owner) in library.automationRuns where parents[run] == nil && conversationIds.contains(run) {
+            parents[run] = owner.agentId
+        }
 
         let windowEvents = events.filter { conversationIds.contains($0.sessionKey) }
         var agentIds = Set(library.names.keys)
@@ -323,6 +333,19 @@ enum Aggregator {
         )
         for (child, parent) in linked where parents[child] == nil && child != parent && conversationIds.contains(child) {
             parents[child] = parent
+        }
+
+        var runModels: [String: Set<String>] = [:]
+        for event in windowEvents where event.sessionKey.hasPrefix("sand-subagent-") {
+            runModels[event.sessionKey, default: []].insert(event.model ?? "")
+        }
+        for (run, models) in runModels where parents[run] == nil && models.contains(GrokBotAutomations.model) {
+            parents[run] = GrokBotAutomations.groupId
+        }
+        for id in conversationIds where parents[id] == nil {
+            if let agent = GrokBotAutomations.dreamAgentId(id) {
+                parents[id] = agent
+            }
         }
         return parents
     }

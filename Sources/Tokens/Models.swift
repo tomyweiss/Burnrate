@@ -447,6 +447,11 @@ struct SessionUsage: Identifiable, Sendable, Hashable {
 
     var isSubagent: Bool { parentConversationId != nil }
     var hasSubagents: Bool { !childConversationIds.isEmpty }
+    var isAutomationRun: Bool {
+        GrokBotAutomations.isRun(conversationId: conversationId, models: models)
+    }
+    var isAutomationGroup: Bool { conversationId == GrokBotAutomations.groupId }
+    var isDream: Bool { GrokBotAutomations.dreamAgentId(conversationId) != nil }
 
     var costDollars: Double { costCents / 100.0 }
     var ownCostDollars: Double { ownCostCents / 100.0 }
@@ -458,6 +463,9 @@ struct SessionUsage: Identifiable, Sendable, Hashable {
     var displayName: String {
         let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !trimmed.isEmpty { return DisplayText.sanitize(trimmed) }
+        if isAutomationGroup { return "Automation runs without an agent" }
+        if isAutomationRun { return "Automation run" }
+        if isDream { return "Nightly memory run" }
         if conversationId.hasPrefix("sand-subagent-") { return "Grok Bot task" }
         let short = conversationId.count > 8
             ? String(conversationId.prefix(8))
@@ -647,6 +655,8 @@ struct UsageSnapshot: Sendable {
     let window: UsageTimeWindow
     let eventCount: Int
     let fetchedAt: Date
+    /// Active Grok Bot automations, for explaining runs and the agents that own them.
+    var grokBotAutomations: [GrokBotAutomations.Owned] = []
 
     var windowDollars: Double { windowCostCents / 100.0 }
     var recentDollars: Double { recentCostCents / 100.0 }
@@ -670,6 +680,24 @@ struct UsageSnapshot: Sendable {
                 if lhs != rhs { return lhs < rhs }
                 return $0.lastTimestampMs > $1.lastTimestampMs
             }
+    }
+
+    /// Automations to list on a session's detail: all active ones for the
+    /// unlinked-runs group, the agent's own for a Grok Bot agent.
+    func automations(for session: SessionUsage) -> [GrokBotAutomations.Owned] {
+        if session.isAutomationGroup { return grokBotAutomations }
+        return grokBotAutomations.filter { $0.agentId == session.conversationId }
+    }
+
+    /// "run" when every child is a scheduled run (automation or nightly memory), else "subagent".
+    func childNoun(for session: SessionUsage) -> String {
+        if session.isProject { return "worker" }
+        guard session.hasSubagents else { return "subagent" }
+        let allRuns = session.childConversationIds.allSatisfy { id in
+            if GrokBotAutomations.dreamAgentId(id) != nil { return true }
+            return id.hasPrefix("sand-subagent-") && self.session(id: id)?.isAutomationRun == true
+        }
+        return allRuns ? "run" : "subagent"
     }
 
     func prompts(for session: SessionUsage) -> [PromptUsage] {

@@ -9,6 +9,19 @@ public enum GrokBotTranscript {
         public let timestampMs: Double
     }
 
+    /// A scheduled automation an agent owns. The schedule itself is not stored locally.
+    public struct Automation: Sendable, Equatable {
+        public let id: String
+        public let name: String
+        public let isActive: Bool
+
+        public init(id: String, name: String, isActive: Bool) {
+            self.id = id
+            self.name = name
+            self.isActive = isActive
+        }
+    }
+
     /// A sand task belongs to an agent when every one of its billed events
     /// lands within this long of that same agent's own events.
     public static let linkWindowMs: Double = 10 * 60 * 1000
@@ -44,6 +57,37 @@ public enum GrokBotTranscript {
         return prompts.sorted {
             if $0.timestampMs != $1.timestampMs { return $0.timestampMs < $1.timestampMs }
             return $0.id < $1.id
+        }
+    }
+
+    /// Each automation's latest state, from the agent's `automation-changed`
+    /// events. Active ones first, then by name.
+    public static func automations(fromTranscriptJSON data: Data) -> [Automation] {
+        guard let entries = entries(in: data) else { return [] }
+        var latest: [String: (timestampMs: Double, automation: Automation)] = [:]
+        for entry in entries {
+            guard (entry["kind"] as? String) == "event",
+                  let event = entry["event"] as? [String: Any],
+                  (event["type"] as? String) == "automation-changed",
+                  let id = event["automationId"] as? String, !id.isEmpty
+            else { continue }
+            let timestampMs = milliseconds(entry["timestampMs"]) ?? 0
+            if let current = latest[id], current.timestampMs > timestampMs { continue }
+            let action = (event["action"] as? String)?.lowercased() ?? ""
+            let name = (event["automationName"] as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            latest[id] = (
+                timestampMs,
+                Automation(
+                    id: id,
+                    name: name.isEmpty ? id : name,
+                    isActive: action != "disabled" && action != "deleted"
+                )
+            )
+        }
+        return latest.values.map(\.automation).sorted {
+            if $0.isActive != $1.isActive { return $0.isActive }
+            return $0.name.localizedStandardCompare($1.name) == .orderedAscending
         }
     }
 
