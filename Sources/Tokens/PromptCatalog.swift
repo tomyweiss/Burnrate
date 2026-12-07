@@ -30,7 +30,8 @@ enum PromptCatalog {
         conversationIds: Set<String>,
         databasePath: URL = ideDatabasePath,
         extraPrompts: [String: [PromptRecord]] = [:],
-        agentHostDirectory: URL = AgentHostStore.sessionsDirectory
+        agentHostDirectory: URL = AgentHostStore.sessionsDirectory,
+        grokBuildIndex: URL = GrokBuildStore.searchIndexURL
     ) -> [String: [PromptRecord]] {
         guard !conversationIds.isEmpty else { return [:] }
 
@@ -45,6 +46,12 @@ enum PromptCatalog {
                 result[conversationId] = hosted
                 remaining.remove(conversationId)
             }
+        }
+
+        let cloudIds = remaining.filter { $0.hasPrefix("bc-") }
+        for (conversationId, prompts) in GrokBuildStore.prompts(conversationIds: cloudIds, indexURL: grokBuildIndex) {
+            result[conversationId] = prompts
+            remaining.remove(conversationId)
         }
 
         if !remaining.isEmpty, FileManager.default.fileExists(atPath: databasePath.path) {

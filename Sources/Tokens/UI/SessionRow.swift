@@ -49,7 +49,12 @@ struct SessionRowView: View {
                             .foregroundStyle(.secondary)
                             .accessibilityLabel("Archived")
                     }
-                    if showsStorageBadges, session.isCloud {
+                    if session.isProject {
+                        Image(systemName: "chevron.left.forwardslash.chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Project")
+                    } else if showsStorageBadges, session.isCloud {
                         Image(systemName: "cloud")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
@@ -111,11 +116,17 @@ struct SessionRowView: View {
         if session.isSubagent {
             return "Subagent · Conversation \(session.conversationId)"
         }
+        let kind = session.isProject ? "Project · " : ""
         if session.hasSubagents {
-            let n = session.childConversationIds.count
-            return "\(n) subagent\(n == 1 ? "" : "s") · Conversation \(session.conversationId)"
+            return "\(kind)\(childCountLabel) · Conversation \(session.conversationId)"
         }
-        return "Conversation \(session.conversationId)"
+        return "\(kind)Conversation \(session.conversationId)"
+    }
+
+    private var childCountLabel: String {
+        let n = session.childConversationIds.count
+        let noun = session.isProject ? "worker" : "subagent"
+        return "\(n) \(noun)\(n == 1 ? "" : "s")"
     }
 
     private var locationLine: String? {
@@ -136,8 +147,7 @@ struct SessionRowView: View {
             }
         }
         if session.hasSubagents, !session.isSubagent {
-            let n = session.childConversationIds.count
-            parts.append(n == 1 ? "1 subagent" : "\(n) subagents")
+            parts.append(childCountLabel)
         }
         if session.lastTimestampMs > 0 {
             parts.append(RelativeTimeFormat.string(fromTimestampMs: session.lastTimestampMs))

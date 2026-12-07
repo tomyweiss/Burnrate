@@ -44,6 +44,7 @@ No Dock icon. Cursor auth comes from the local IDE login. Claude Code spend is r
 
 - Cross-model sessions sorted by cost
 - Cursor: name from local chat metadata, workspace, model chips, relative activity
+- Grok Build Projects: one row with a Project icon, including the cost of the worker agents it assigned tasks to. Workers open inside it, named after their task
 - Cursor: Grok Build subagents and side chats open inside their parent chat. Subagent names come from the app's subagent links
 - Claude Code: one row per session transcript. Workspace is the folder. Subagents open inside the session. Archive and cloud icons are not shown
 - Share bar vs window total
