@@ -8,9 +8,30 @@ enum GrokBotStore {
         var names: [String: String]
         var prompts: [String: [PromptRecord]]
         var subagentParents: [String: String]
+        /// Agent id → the automations it owns.
+        var automations: [String: [GrokBotTranscript.Automation]] = [:]
+        /// `sand-subagent-…` → the automation run it billed for.
+        var automationRuns: [String: GrokBotAutomationRuns.Run] = [:]
 
         static let empty = Library(names: [:], prompts: [:], subagentParents: [:])
-        static var disk: Library { load() }
+
+        /// Active automations with their agent's name, for explaining unlinked runs.
+        var activeAutomations: [GrokBotAutomations.Owned] {
+            automations
+                .flatMap { agentId, owned in
+                    owned.filter(\.isActive).map {
+                        GrokBotAutomations.Owned(agentId: agentId, agentName: names[agentId], name: $0.name)
+                    }
+                }
+                .sorted {
+                    ($0.agentName ?? "~", $0.name) < ($1.agentName ?? "~", $1.name)
+                }
+        }
+        static var disk: Library {
+            var library = load()
+            library.automationRuns = GrokBotAutomationSync.savedRuns()
+            return library
+        }
     }
 
     static var persistenceDirectory: URL {
@@ -43,6 +64,7 @@ enum GrokBotStore {
         var prompts: [String: [PromptRecord]] = [:]
         var explicitParents: [String: String] = [:]
         var mentionedBy: [String: Set<String>] = [:]
+        var automations: [String: [GrokBotTranscript.Automation]] = [:]
 
         for url in blobs {
             let filename = url.deletingPathExtension().lastPathComponent
@@ -71,6 +93,10 @@ enum GrokBotStore {
                     )
                 }
             }
+            let owned = GrokBotTranscript.automations(fromTranscriptJSON: data)
+            if !owned.isEmpty {
+                automations[agentID] = owned
+            }
             guard let text = String(data: data, encoding: .utf8) else { continue }
             for (child, parent) in GrokBotTranscript.subagentParents(in: text) where explicitParents[child] == nil {
                 explicitParents[child] = parent
@@ -84,7 +110,27 @@ enum GrokBotStore {
         for (child, agents) in mentionedBy where subagentParents[child] == nil && agents.count == 1 {
             subagentParents[child] = agents.first
         }
-        return Library(names: names, prompts: prompts, subagentParents: subagentParents)
+        return Library(
+            names: names,
+            prompts: prompts,
+            subagentParents: subagentParents,
+            automations: automations
+        )
+    }
+
+    /// Agents with a transcript on this Mac, read from blob names only.
+    static func agentIds(directory: URL = persistenceDirectory) -> [String] {
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        let ids = files.compactMap { file -> String? in
+            guard file.hasSuffix(".blob"),
+                  let keyData = Base32.decode(String(file.dropLast(".blob".count))),
+                  let key = String(data: keyData, encoding: .utf8),
+                  let marker = key.range(of: ".transcript.replicas.")
+            else { return nil }
+            let id = String(key[marker.upperBound...])
+            return id.isEmpty ? nil : id
+        }
+        return Array(Set(ids)).sorted()
     }
 
     private static func modificationDate(of url: URL) -> Date {

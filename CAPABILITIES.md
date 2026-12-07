@@ -47,6 +47,8 @@ No Dock icon. Cursor auth comes from the local IDE login. Claude Code spend is r
 - Grok Build Projects: one row with a Project icon, including the cost of the worker agents it assigned tasks to. Workers open inside it, named after their task
 - Cursor: Grok Build subagents and side chats open inside their parent chat. Subagent names come from the app's subagent links
 - Claude Code: one row per session transcript. Workspace is the folder. Subagents open inside the session. Archive and cloud icons are not shown
+- Grok Bot: agents by name. Automation runs and nightly memory runs open inside their agent. Grok Bot sessions show the Grok Bot app icon. Automation runs are named from Grok Bot's run history (read with the Cursor sign-in, saved locally because Grok Bot keeps only 20 runs per automation). Runs Burnrate never saw share one "Automation runs without an agent" row that explains why and lists the active automations
+- Sort menu filter (Cursor): show all sessions, only Grok Build, or only Grok Bot. Remembered across launches
 - Share bar vs window total
 
 ### Community (opt-in)

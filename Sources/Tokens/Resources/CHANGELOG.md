@@ -5,6 +5,10 @@
 - Grok Build Projects show up as one session under the Project's name, with a Project icon. Their cost includes the worker agents the Project handed tasks to, and each worker opens inside it, named after its task (for example "REL-5 Gather local context"). Workers that aren't linked to a task on the board count too, found from the messages they send back to the Project. The Project's Prompts tab lists what you typed to it, and each worker shows the brief the Project gave it. Before, the Project and each worker were separate untitled cloud sessions.
 - Cloud agents started from the Grok Build app show their title and repository. The app no longer saves them where Burnrate looked.
 - Side chats and subagents from the Grok Build app open inside the chat they came from, and their cost counts toward it. Subagents are named after their task (for example "Address review comments"), and a side chat lists only the prompts typed in it, not the history it copied from its parent. Before, each one was a separate session, and subagents had no title.
+- Grok Bot automation runs no longer fill the Sessions list with "Grok Bot task" rows. Each run carries its automation's name and is listed under the agent that owns it. Runs are called runs, not subagents, and Grok Bot sessions show the Grok Bot app icon.
+- To name runs, Burnrate reads Grok Bot's run history with your Cursor sign-in. Grok Bot keeps only the latest 20 runs of each automation, so Burnrate saves the history it sees. Runs it never saw share one "Automation runs without an agent" row, which explains why and lists your active automations.
+- Each Grok Bot agent's nightly memory run opens inside that agent instead of showing as "Session dream-…". An agent's detail lists its active automations.
+- The Sessions sort menu can show all sessions, only Grok Build, or only Grok Bot. Burnrate remembers the choice, and the menu icon turns blue while only one app is shown.
 
 ## 0.60.24
 

@@ -10,6 +10,8 @@ struct SessionRowView: View {
     var showsStorageBadges: Bool = true
     /// Show workspace and git branch instead of the Cursor location line.
     var includesBranch: Bool = false
+    /// What the children are called: "subagent", or "run" for automation runs.
+    var childNoun: String = "subagent"
     /// When set, the row is tappable and opens the session detail view.
     var onOpen: (() -> Void)? = nil
 
@@ -60,7 +62,15 @@ struct SessionRowView: View {
                             .foregroundStyle(.secondary)
                             .accessibilityLabel("Cloud agent")
                     }
-                    if session.hasSubagents, !session.isSubagent {
+                    if !session.isSubagent, SessionKind.of(session).isGrokBot {
+                        GrokBotIcon()
+                    }
+                    if session.isAutomationGroup {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Automation runs")
+                    } else if session.hasSubagents, !session.isSubagent {
                         Image(systemName: "person.2")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
@@ -116,6 +126,9 @@ struct SessionRowView: View {
         if session.isSubagent {
             return "Subagent · Conversation \(session.conversationId)"
         }
+        if session.isAutomationGroup {
+            return "Grok Bot automation runs that Burnrate couldn't match to an automation"
+        }
         let kind = session.isProject ? "Project · " : ""
         if session.hasSubagents {
             return "\(kind)\(childCountLabel) · Conversation \(session.conversationId)"
@@ -125,8 +138,7 @@ struct SessionRowView: View {
 
     private var childCountLabel: String {
         let n = session.childConversationIds.count
-        let noun = session.isProject ? "worker" : "subagent"
-        return "\(n) \(noun)\(n == 1 ? "" : "s")"
+        return "\(n) \(childNoun)\(n == 1 ? "" : "s")"
     }
 
     private var locationLine: String? {

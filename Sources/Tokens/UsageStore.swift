@@ -229,6 +229,9 @@ final class UsageStore {
             await refreshIncludedPools(credentials: credentials)
             guard generation == refreshGeneration else { return }
 
+            await GrokBotAutomationSync.refreshIfDue(credentials: credentials, now: now)
+            guard generation == refreshGeneration else { return }
+
             await refreshSpendCalibrationIfNeeded(
                 credentials: credentials,
                 now: now,
@@ -306,7 +309,8 @@ final class UsageStore {
             sparklineCostCents: next.sparklineCostCents,
             window: next.window,
             eventCount: next.eventCount,
-            fetchedAt: fetchedAt
+            fetchedAt: fetchedAt,
+            grokBotAutomations: next.grokBotAutomations
         )
         communityAnalyticsEvents = Self.communityAnalyticsEvents(from: events, now: now, rates: rates)
         communityDailySkills = Aggregator.communityDailySkills(events: events, now: now, rates: rates)
@@ -445,7 +449,8 @@ final class UsageStore {
             sparklineCostCents: cachedSnapshot.sparklineCostCents,
             window: cachedSnapshot.window,
             eventCount: cachedSnapshot.eventCount,
-            fetchedAt: loaded.fetchedAt
+            fetchedAt: loaded.fetchedAt,
+            grokBotAutomations: cachedSnapshot.grokBotAutomations
         )
         communityAnalyticsEvents = Self.communityAnalyticsEvents(
             from: loaded.events,

@@ -30,13 +30,6 @@ private enum SessionDetailTab: String, CaseIterable, Identifiable {
     case subagents
 
     var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .prompts: "Prompts"
-        case .subagents: "Subagents"
-        }
-    }
 }
 
 /// Drill-in view for one session: prompts and (when present) child subagents.
@@ -45,6 +38,10 @@ struct SessionDetailView: View {
     let prompts: [PromptUsage]
     let subagents: [SessionUsage]
     let windowCostCents: Double
+    /// What the children are called: "subagent", or "run" for automation runs.
+    var childNoun: String = "subagent"
+    /// Grok Bot automations behind this session's runs.
+    var automations: [GrokBotAutomations.Owned] = []
     let onBack: () -> Void
     var onOpenSubagent: ((SessionUsage) -> Void)? = nil
     /// Claude Code transcript `.jsonl`. Nil keeps the Cursor location lookup.
@@ -58,6 +55,7 @@ struct SessionDetailView: View {
     @State private var isSearchPresented = false
     @State private var storageLocation: SessionStorageLocation?
     @State private var didCopySourcePath = false
+    @State private var showsAutomations = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.blurSensitiveContent) private var blurSensitiveContent
     @Environment(\.costStyle) private var costStyle
@@ -111,9 +109,13 @@ struct SessionDetailView: View {
 
     private var searchPlaceholder: String {
         if showsSubagentTabs, detailTab == .subagents {
-            return "Search subagents"
+            return "Search \(childNoun)s"
         }
         return "Search prompts"
+    }
+
+    private func childCountText(_ n: Int) -> String {
+        "\(n) \(childNoun)\(n == 1 ? "" : "s")"
     }
 
     var body: some View {
@@ -121,6 +123,12 @@ struct SessionDetailView: View {
             header
                 .padding(.horizontal, 12)
                 .padding(.bottom, 8)
+
+            if session.isAutomationGroup || !automations.isEmpty {
+                automationsSection
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 8)
+            }
 
             controlRow
 
@@ -133,7 +141,7 @@ struct SessionDetailView: View {
         .onAppear {
             if !showsSubagentTabs {
                 detailTab = .prompts
-            } else if session.isProject, prompts.isEmpty {
+            } else if prompts.isEmpty {
                 detailTab = .subagents
             }
         }
@@ -181,7 +189,7 @@ struct SessionDetailView: View {
             options: SessionDetailTab.allCases.map { tab in
                 PillPicker.Option(
                     value: tab,
-                    title: tab == .subagents && session.isProject ? "Workers" : tab.title
+                    title: tab == .prompts ? "Prompts" : "\(childNoun.capitalized)s"
                 )
             },
             size: .compact,
@@ -213,7 +221,9 @@ struct SessionDetailView: View {
             Text(emptyPromptsMessage)
                 .font(.callout)
                 .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .padding(.horizontal, 24)
                 .padding(.vertical, 24)
         } else if filteredPrompts.isEmpty {
             Text(ListSearch.noMatchesMessage(searchText))
@@ -236,6 +246,15 @@ struct SessionDetailView: View {
     }
 
     private var emptyPromptsMessage: String {
+        if session.isAutomationGroup {
+            return "Automations are scheduled, not prompted. Their runs are listed under Runs."
+        }
+        if session.isAutomationRun {
+            return "A scheduled run in Grok Bot's cloud. Its transcript is not stored on this Mac."
+        }
+        if session.isDream {
+            return "Grok Bot's nightly pass over this agent's memory. It has no prompts."
+        }
         if session.conversationId.hasPrefix("sand-subagent-") {
             return "No local transcript for this Grok Bot task"
         }
@@ -248,12 +267,52 @@ struct SessionDetailView: View {
         return "No prompts recorded for this session"
     }
 
+    /// Which automations could be behind these runs. Grok Bot keeps no schedule or
+    /// run ids on this Mac, so a run is only matched when it also billed its agent.
+    private var automationsSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if session.isAutomationGroup {
+                Text("Grok Bot automations run on a schedule in the cloud, and each run is billed on its own. Burnrate reads Grok Bot's run history to name each run and list it under its agent. Grok Bot keeps only each automation's latest 20 runs, so runs that dropped out before Burnrate saw them are collected here.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !automations.isEmpty {
+                DisclosureGroup(isExpanded: $showsAutomations) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(automations, id: \.self) { automation in
+                            Text(automationLine(automation))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                                .privacyBlurred(blurSensitiveContent)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 2)
+                } label: {
+                    Text(automations.count == 1 ? "1 active automation" : "\(automations.count) active automations")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                }
+                .onChange(of: showsAutomations) { _, _ in MenuBarPanelKeeper.keepOpen() }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func automationLine(_ automation: GrokBotAutomations.Owned) -> String {
+        guard session.isAutomationGroup else { return automation.name }
+        return "\(automation.agentName ?? "Unknown agent") · \(automation.name)"
+    }
+
     @ViewBuilder
     private var subagentsBody: some View {
         if filteredSubagents.isEmpty {
             Text(
                 subagents.isEmpty
-                    ? "No subagents for this session"
+                    ? "No \(childNoun)s for this session"
                     : ListSearch.noMatchesMessage(searchText)
             )
             .font(.callout)
@@ -289,19 +348,13 @@ struct SessionDetailView: View {
         }
     }
 
-    private var childNoun: String { session.isProject ? "worker" : "subagent" }
-
-    private var childCount: String {
-        "\(subagents.count) \(childNoun)\(subagents.count == 1 ? "" : "s")"
-    }
-
     private var subagentCostSummary: some View {
         let subagentTotal = subagents.reduce(0.0) { $0 + $1.ownCostCents }
         return VStack(alignment: .leading, spacing: 4) {
             Text("Own \(MoneyFormat.stringFromCents(session.ownCostCents, style: costStyle)) · \(childNoun.capitalized)s \(MoneyFormat.stringFromCents(subagentTotal, style: costStyle)) · Total \(MoneyFormat.stringFromCents(session.costCents, style: costStyle))")
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
-            Text(childCount)
+            Text(childCountText(subagents.count))
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
         }
@@ -327,6 +380,8 @@ struct SessionDetailView: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                             .accessibilityLabel("Subagent")
+                    } else if SessionKind.of(session).isGrokBot {
+                        GrokBotIcon(size: 14)
                     }
                     if session.isProject {
                         Image(systemName: "chevron.left.forwardslash.chevron.right")
@@ -340,7 +395,9 @@ struct SessionDetailView: View {
                         .truncationMode(.tail)
                         .privacyBlurred(blurSensitiveContent)
 
-                    sourcePathButton
+                    if !session.isAutomationGroup {
+                        sourcePathButton
+                    }
                 }
                 Text(subtitle)
                     .font(.caption)
@@ -376,7 +433,7 @@ struct SessionDetailView: View {
     private var subtitle: String {
         var parts: [String] = []
         if showsSubagentTabs, detailTab == .subagents {
-            parts.append(childCount)
+            parts.append(childCountText(subagents.count))
         } else {
             parts.append(prompts.count == 1 ? "1 prompt" : "\(prompts.count) prompts")
         }

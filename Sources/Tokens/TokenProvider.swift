@@ -7,6 +7,11 @@ import TokensCore
 struct SessionCredentials: Sendable {
     /// Value for the `WorkosCursorSessionToken` cookie (`userId%3A%3Ajwt`).
     let cookieValue: String
+
+    /// The JWT alone, for `Authorization: Bearer` calls to api2.
+    var accessToken: String {
+        cookieValue.components(separatedBy: "%3A%3A").last ?? cookieValue
+    }
 }
 
 enum TokenProvider {
