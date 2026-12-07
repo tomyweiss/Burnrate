@@ -65,6 +65,12 @@ struct SessionRowView: View {
                     if !session.isSubagent, SessionKind.of(session).isGrokBot {
                         GrokBotIcon()
                     }
+                    if session.isAutomation {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Cursor Automation run")
+                    }
                     if session.isAutomationGroup {
                         Image(systemName: "clock.arrow.circlepath")
                             .font(.caption.weight(.semibold))
@@ -129,7 +135,7 @@ struct SessionRowView: View {
         if session.isAutomationGroup {
             return "Grok Bot automation runs that Burnrate couldn't match to an automation"
         }
-        let kind = session.isProject ? "Project · " : ""
+        let kind = session.isProject ? "Project · " : session.isAutomation ? "Cursor Automation run · " : ""
         if session.hasSubagents {
             return "\(kind)\(childCountLabel) · Conversation \(session.conversationId)"
         }

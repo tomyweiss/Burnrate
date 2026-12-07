@@ -232,6 +232,12 @@ final class UsageStore {
             await GrokBotAutomationSync.refreshIfDue(credentials: credentials, now: now)
             guard generation == refreshGeneration else { return }
 
+            let untitledCloudAgents = cheap.sessionsAcrossModels
+                .filter { $0.isCloud && ($0.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "").isEmpty }
+                .map(\.conversationId)
+            await CloudAgentTitleSync.refresh(untitledIds: untitledCloudAgents, credentials: credentials)
+            guard generation == refreshGeneration else { return }
+
             await refreshSpendCalibrationIfNeeded(
                 credentials: credentials,
                 now: now,

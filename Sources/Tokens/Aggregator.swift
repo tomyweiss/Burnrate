@@ -291,10 +291,10 @@ enum Aggregator {
         return result
     }
 
-    /// Cursor composer links, Grok Build Project task links, Grok Bot transcript
-    /// links and saved automation runs, plus a time join for `sand-subagent-…`
-    /// charges that never land in the local transcript. Automation runs nothing
-    /// claims go under one group.
+    /// Cursor composer links, Grok Build Project task links and saved worker
+    /// launches, Grok Bot transcript links and saved automation runs, plus a time
+    /// join for `sand-subagent-…` charges that never land in the local
+    /// transcript. Automation runs nothing claims go under one group.
     private static func conversationParents(
         conversationIds: Set<String>,
         events: [UsageEvent],
@@ -307,6 +307,12 @@ enum Aggregator {
             for (worker, link) in GrokBuildStore.projectWorkers()
             where parents[worker] == nil && conversationIds.contains(worker) {
                 parents[worker] = link.projectId
+            }
+            for (worker, title) in CloudAgentTitleSync.savedTitles()
+            where parents[worker] == nil && conversationIds.contains(worker) {
+                if let manager = title.managerAgentId, manager != worker {
+                    parents[worker] = manager
+                }
             }
         }
         // The Grok roster lists every historical sand task. A parent only belongs
@@ -524,7 +530,8 @@ enum Aggregator {
                 lastTimestampMs: session.lastTimestampMs,
                 models: [modelName],
                 parentConversationId: nil,
-                childConversationIds: meta?.childConversationIds ?? childrenByParent[sessionID] ?? []
+                childConversationIds: meta?.childConversationIds ?? childrenByParent[sessionID] ?? [],
+                isAutomation: meta?.isAutomation ?? false
             )
         }
         .sorted(by: sessionSort)

@@ -9,6 +9,7 @@
 - To name runs, Burnrate reads Grok Bot's run history with your Cursor sign-in. Grok Bot keeps only the latest 20 runs of each automation, so Burnrate saves the history it sees. Runs it never saw share one "Automation runs without an agent" row, which explains why and lists your active automations.
 - Each Grok Bot agent's nightly memory run opens inside that agent instead of showing as "Session dream-…". An agent's detail lists its active automations.
 - The Sessions sort menu can show all sessions, only Grok Build, or only Grok Bot. Burnrate remembers the choice, and the menu icon turns blue while only one app is shown.
+- Cloud agents started away from this Mac, such as by a Cursor Automation, the web, or Slack, show their real title instead of "Session bc-…". Burnrate asks Cursor for the title once and saves it. Runs started by a Cursor Automation get a clock icon, and a worker a Grok Build Project just launched opens inside that Project right away, before it shows up on the task board.
 
 ## 0.60.24
 
