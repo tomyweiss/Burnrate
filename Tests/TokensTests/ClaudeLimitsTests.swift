@@ -255,7 +255,9 @@ import TokensCore
     try #require(partial.count == 4)
     #expect(partial[1].percent == nil)
     #expect(partial[1].detail == nil)
-    #expect(partial[3].detail == nil)
+    #expect(partial[3].percent == nil)
+    #expect(partial[3].value == "$12.40")
+    #expect(partial[3].detail == "no monthly cap")
 
     let extraOnly = ClaudeLimitGauges.make(
         fiveHour: nil,
