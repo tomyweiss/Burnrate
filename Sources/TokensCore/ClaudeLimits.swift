@@ -36,6 +36,16 @@ public struct ClaudeExtraUsage: Sendable, Hashable, Codable {
         return "\(Self.money(usedDollars)) of \(Self.money(monthlyLimitDollars))"
     }
 
+    /// `$3.51` spent so far, or nil when the response left it out.
+    public var usedText: String? {
+        usedDollars.map(Self.money)
+    }
+
+    /// True when extra usage is on with no monthly cap, so there is no percent to show.
+    public var isUncapped: Bool {
+        monthlyLimitDollars == nil
+    }
+
     private static func money(_ dollars: Double) -> String {
         let cents = (dollars * 100).rounded()
         guard cents.isFinite else { return "$0" }

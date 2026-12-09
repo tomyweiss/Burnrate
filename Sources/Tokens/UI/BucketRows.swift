@@ -9,8 +9,15 @@ struct BucketMeter: Equatable, Sendable {
     var detail: String?
     /// Tooltip saying what the percent is a share of.
     var help = ""
+    /// Shown in place of the percent when the bucket has no cap, such as
+    /// uncapped extra usage, where only the amount spent is known.
+    var value: String? = nil
 
     var accessibilityLabel: String {
+        if let value {
+            guard let detail else { return "\(title), \(value)" }
+            return "\(title), \(value), \(detail)"
+        }
         guard let percent else { return "\(title), not loaded" }
         let base = "\(title), \(IncludedPools.displayPercent(percent)) percent used"
         guard let detail else { return base }
@@ -104,12 +111,23 @@ enum ClaudeLimitGauges {
             meters.append(meter("Sonnet weekly", window: weeklySonnet, now: now, calendar: calendar))
         }
         if let extraUsage {
-            meters.append(BucketMeter(
-                title: "Extra usage",
-                percent: extraUsage.percentUsed,
-                detail: extraUsage.amountDetail,
-                help: help
-            ))
+            if extraUsage.isUncapped, let used = extraUsage.usedText {
+                // No cap means no percent: show what has been spent instead of "—".
+                meters.append(BucketMeter(
+                    title: "Extra usage",
+                    percent: nil,
+                    detail: "no monthly cap",
+                    help: "On-demand usage Anthropic has billed this month. No monthly cap is set.",
+                    value: used
+                ))
+            } else {
+                meters.append(BucketMeter(
+                    title: "Extra usage",
+                    percent: extraUsage.percentUsed,
+                    detail: extraUsage.amountDetail,
+                    help: help
+                ))
+            }
         }
         return meters
     }
@@ -194,9 +212,10 @@ struct BucketMeterRow: View {
 
             SpendBar(segments: [SpendBar.Segment(fraction: fraction, tint: tint)])
 
-            Text(meter.percent.map { "\(IncludedPools.displayPercent($0))%" } ?? "—")
+            Text(meter.value ?? meter.percent.map { "\(IncludedPools.displayPercent($0))%" } ?? "—")
                 .font(.callout.weight(.semibold).monospacedDigit())
                 .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .frame(width: BucketLayout.valueWidth, alignment: .trailing)
 
             Text(meter.detail ?? "")

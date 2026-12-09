@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.60.26
+
+- The Extra usage row shows how much extra usage Anthropic has billed this month when no monthly cap is set, for example "$3.51" with "no monthly cap" beside it. Before, it showed an empty bar and "—", even though the spend line below listed the amount.
+
 ## 0.60.25
 
 - Grok Build Projects show up as one session under the Project's name, with a Project icon. Their cost includes the worker agents the Project handed tasks to, and each worker opens inside it, named after its task (for example "REL-5 Gather local context"). Workers that aren't linked to a task on the board count too, found from the messages they send back to the Project. The Project's Prompts tab lists what you typed to it, and each worker shows the brief the Project gave it. Before, the Project and each worker were separate untitled cloud sessions.
